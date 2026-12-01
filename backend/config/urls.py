@@ -12,12 +12,16 @@ Class-based views
     2. Add a URL to urlpatterns:  path('', Home.as_view(), name='home')
 Including another URLconf
     1. Import the include() function: from django.urls import include, path
+
+from accounts.admin_access import require_admin_permission
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
 from django.conf import settings
 from django.contrib.staticfiles.urls import staticfiles_urlpatterns
 from django.views.generic import RedirectView
 from django.urls import include, path
+
+from accounts.admin_access import require_admin_permission
 
 from templates.views import (
     account_settings,
@@ -115,8 +119,8 @@ urlpatterns = [
     path('admin/students/<slug:slug>/delete/', student_delete, name='student-delete'),
     path('admin/students/<slug:slug>/toggle-status/', student_toggle_status, name='student-toggle-status'),
     path('admin/users/', users, name='users'),
-    path('admin/users/<str:username>/delete/', user_delete, name='user-delete'),
-    path('admin/users/delete-selected/', user_delete_selected, name='user-delete-selected'),
+    path('admin/users/<str:username>/delete/', require_admin_permission('users.delete')(user_delete), name='user-delete'),
+    path('admin/users/delete-selected/', require_admin_permission('users.delete')(user_delete_selected), name='user-delete-selected'),
     path('admin/management/contacts/<int:contact_id>/delete/', contact_delete, name='contact-delete'),
     path('admin/management/tutor-subject-requests/', tutor_subject_change_requests, name='admin-tutor-subject-changes'),
     path('admin/management/tutor-subject-requests/<int:change_id>/review/', tutor_subject_change_review, name='admin-tutor-subject-change-review'),
@@ -147,9 +151,9 @@ urlpatterns = [
     path('admin/management/schedules/create/', schedule_create, name='schedule-create'),
     path('admin/management/schedules/<int:lesson_id>/edit/', schedule_edit, name='schedule-edit'),
     path('admin/management/schedules/<int:lesson_id>/delete/', schedule_delete, name='schedule-delete'),
-    path('admin/management/payments/generate/', payment_generate, name='payment-generate'),
-    path('admin/management/payments/<int:payment_id>/mark-paid/', payment_mark_paid, name='payment-mark-paid'),
-    path('admin/management/payments/<int:payment_id>/mark-tutor-paid/', payment_mark_tutor_paid, name='payment-mark-tutor-paid'),
+    path('admin/management/payments/generate/', require_admin_permission('payments.manage')(payment_generate), name='payment-generate'),
+    path('admin/management/payments/<int:payment_id>/mark-paid/', require_admin_permission('payments.manage')(payment_mark_paid), name='payment-mark-paid'),
+    path('admin/management/payments/<int:payment_id>/mark-tutor-paid/', require_admin_permission('payments.manage')(payment_mark_tutor_paid), name='payment-mark-tutor-paid'),
     path('admin/management/tutor-jobs/create/', tutor_job_create, name='tutor-job-create'),
     path('admin/management/tutor-jobs/<slug:slug>/edit/', tutor_job_edit, name='tutor-job-edit'),
     path('admin/management/tutor-jobs/<slug:slug>/delete/', tutor_job_delete, name='tutor-job-delete'),
@@ -168,7 +172,7 @@ urlpatterns = [
     path('admin/management/tutors/<slug:slug>/edit/', tutor_edit, name='tutor-edit'),
     path('admin/management/tutors/<slug:slug>/delete/', tutor_delete, name='tutor-delete'),
     path('admin/management/tutors/<slug:slug>/toggle-status/', tutor_toggle_status, name='tutor-toggle-status'),
-    path('admin/management/tutors/send-credentials/', tutor_send_credentials, name='tutor-send-credentials'),
+    path('admin/management/tutors/send-credentials/', require_admin_permission('tutors.credentials')(tutor_send_credentials), name='tutor-send-credentials'),
     path('admin/management/<slug:module>/', management_page, name='management-page'),
     path('admin/profile/', profile, name='profile'),
     path('admin/setting/account/', account_settings, name='account-settings'),
