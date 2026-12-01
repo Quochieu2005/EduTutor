@@ -103,6 +103,12 @@ def _dispatch_notification(notification):
     """Create immutable delivery records, then mark the broadcast as sent."""
     if notification.sent_at is not None:
         return
+    # Atomic claim: of two simultaneous dispatches only one may continue, so
+    # recipients never get duplicate deliveries (unique index -> HTTP 500).
+    claimed_at = datetime.now(datetime_timezone.utc)
+    if not SystemNotification.objects(id=notification.id, sent_at=None).update(set__sent_at=claimed_at):
+        notification.reload()
+        return
 
     deliveries = []
     for recipient_type, document_class in _recipient_sources(notification.audience):
@@ -112,8 +118,14 @@ def _dispatch_notification(notification):
                 recipient_type=recipient_type,
                 recipient_id=int(account.id),
             ))
-    if deliveries:
-        NotificationDelivery.objects.insert(deliveries, load_bulk=False)
+    try:
+        if deliveries:
+            NotificationDelivery.objects.insert(deliveries, load_bulk=False)
+    except Exception:
+        # Release the claim so the administrator can retry the dispatch.
+        NotificationDelivery.objects(notification=notification).delete()
+        SystemNotification.objects(id=notification.id).update(unset__sent_at=1)
+        raise
 
     notification.status = SystemNotification.STATUS_SENT
     notification.sent_at = datetime.now(datetime_timezone.utc)
