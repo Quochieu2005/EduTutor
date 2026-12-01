@@ -220,3 +220,23 @@ class TemporaryPasswordTests(MongoTestCase):
     def test_tutors_who_sign_in_with_a_provider_are_not_locked_out(self):
         client = authed(self.temporary_tutor(oauth_provider='google', oauth_uid='g-1'))
         self.assertEqual(client.get('/api/v1/lessons/sessions/').status_code, 200)
+
+
+class ClassBoardSearchTests(MongoTestCase):
+    def test_keyword_matches_title_description_grade_and_the_class_code(self):
+        subject = Subject(slug='m', name='M', status=1).save()
+        for slug, title, description in (
+            ('lop-toan-101', 'Gia sư Toán', 'Cần ôn thi vào lớp 10'),
+            ('lop-anh-202', 'Gia sư Anh', 'Luyện giao tiếp cơ bản'),
+        ):
+            JobPosting(slug=slug, posted_by_type='student', posted_by_id=1, subject=subject,
+                       title=title, description=description, grade='Lớp 9', teaching_mode='online').save()
+
+        def found(keyword):
+            data = APIClient().get('/api/v1/tutors/jobs/', {'posted_by': 'requester', 'search': keyword}).json()
+            return sorted(item['slug'] for item in data['results'])
+
+        self.assertEqual(found('giao tiếp'), ['lop-anh-202'])   # description only
+        self.assertEqual(found('gia sư toán'), ['lop-toan-101'])  # title
+        self.assertEqual(found('lop-toan'), ['lop-toan-101'])     # class code
+        self.assertEqual(found('lớp 9'), ['lop-anh-202', 'lop-toan-101'])  # grade

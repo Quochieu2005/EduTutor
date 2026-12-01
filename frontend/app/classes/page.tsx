@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "@/components/AppLink";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEduUser, useEduClerk } from "@/lib/auth";
@@ -231,38 +231,11 @@ export function ClassesListContent({ recruitmentMode = false }: { recruitmentMod
   const provinceOptions = apiProvinces.map((province) => ({ value: province.name, label: province.name }));
   const wardOptions = apiWards.map((ward) => ({ value: ward.slug, label: ward.name }));
 
-  // Filtered classes logic
-  const filteredClasses = useMemo(() => {
-    return classes.filter((cls) => {
-      // 1. Môn học
-      if (paramSubject !== "all" && getSubjectSlug(cls.subject) !== getSubjectSlug(paramSubject)) {
-        return false;
-      }
-
-      // 2. Hình thức dạy
-      if (paramMode !== "all") {
-        if (cls.teachingMode !== "both" && cls.teachingMode !== paramMode) return false;
-      }
-
-      // 3. Khu vực
-      if (paramCity !== "all") {
-        if (!cls.city.includes(paramCity) && !cls.address.includes(paramCity)) return false;
-      }
-
-      // 4. Từ khóa (mã lớp hoặc địa chỉ)
-      if (paramKeyword.trim()) {
-        const kw = paramKeyword.toLowerCase().trim();
-        const match =
-          cls.code.toLowerCase().includes(kw) ||
-          cls.address.toLowerCase().includes(kw) ||
-          cls.title.toLowerCase().includes(kw) ||
-          cls.subject.toLowerCase().includes(kw);
-        if (!match) return false;
-      }
-
-      return true;
-    });
-  }, [classes, paramSubject, paramMode, paramCity, paramKeyword]);
+  // The API already filters and paginates (subject, province, ward, mode and
+  // a keyword over title, description and grade). Filtering the page again in
+  // the browser hid valid results, e.g. a word that only occurs in the
+  // description, while the pager still counted them.
+  const filteredClasses = classes;
 
   const totalPages = Math.max(1, Math.ceil(classTotalCount / pageSize));
   const currentPage = Math.min(totalPages, requestedPage);
@@ -341,7 +314,7 @@ export function ClassesListContent({ recruitmentMode = false }: { recruitmentMod
               : <>Tổng cộng{" "}</>}
             {!recruitmentMode && (
               <>
-                <span className="font-bold text-blue-600 text-base">{filteredClasses.length}</span> lớp
+                <span className="font-bold text-blue-600 text-base">{classTotalCount}</span> lớp
                 học đang cần gia sư do phụ huynh/học viên gửi, cập nhật liên tục mỗi ngày.
               </>
             )}
@@ -440,14 +413,14 @@ export function ClassesListContent({ recruitmentMode = false }: { recruitmentMod
           {/* Ô tìm kiếm theo mã lớp hoặc địa chỉ */}
           <div>
             <label htmlFor="filter-class-kw" className="block text-[11px] font-bold text-slate-700 mb-1">
-              Mã lớp hoặc địa chỉ:
+              Từ khóa:
             </label>
             <input
               id="filter-class-kw"
               type="text"
               value={filterKeyword}
               onChange={(e) => setFilterKeyword(e.target.value)}
-              placeholder="VD: lop-101, Cầu Giấy, Quận 7..."
+              placeholder="VD: Toán lớp 9, lop-101, luyện thi..."
               className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs text-slate-900 bg-white placeholder-slate-400 focus:outline-hidden focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
             />
           </div>
@@ -691,7 +664,7 @@ export function ClassesListContent({ recruitmentMode = false }: { recruitmentMod
                     <p>
                       <span className="text-slate-400">Hình thức:</span>{" "}
                       <span className="font-semibold text-slate-900">
-                        {cls.teachingMode === "online" ? "Online" : "Trực tiếp"} ({cls.sessionsPerWeek} buổi/tuần)
+                        {cls.teachingMode === "online" ? "Online" : cls.teachingMode === "offline" ? "Trực tiếp" : "Online / Trực tiếp"} ({cls.sessionsPerWeek} buổi/tuần)
                       </span>
                     </p>
                     <p>
@@ -780,7 +753,7 @@ export function ClassesListContent({ recruitmentMode = false }: { recruitmentMod
                   </div>
                   <h3 className="text-sm font-bold text-emerald-900">Gửi đề nghị dạy thành công!</h3>
                   <p className="leading-relaxed">
-                    Yêu cầu nhận lớp của bạn đã được chuyển tới phụ huynh và ban quản lý EduTutor. Chúng tôi sẽ liên hệ trong ít phút để sắp xếp lịch giao lớp.
+                    Đề nghị của bạn đã được gửi tới người đăng lớp và ban quản lý EduTutor. Bạn sẽ nhận được thông báo khi người đăng chọn bạn; lúc đó hai bên chốt lịch học trong mục “Chốt lịch & buổi học”.
                   </p>
                   <button
                     type="button"

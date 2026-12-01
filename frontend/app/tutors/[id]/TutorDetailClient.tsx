@@ -260,7 +260,7 @@ export function TutorDetailClient({ tutor, initialOpenClasses }: TutorDetailClie
             directForm.notes.trim(),
           ].filter(Boolean).join(" "),
         });
-        setDirectSuccessMessage(`${result.message} Yêu cầu đã được chuyển tới mục Phản hồi liên hệ của Admin.`);
+        setDirectSuccessMessage(`${result.message} EduTutor sẽ liên hệ với bạn sớm.`);
       } else {
         const result = await edututorApi.inviteTutor(tutor.id, {
           contact_name: directForm.parentName.trim(),
