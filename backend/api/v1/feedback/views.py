@@ -3,6 +3,7 @@ from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import cache_page
 from drf_spectacular.utils import extend_schema
+from mongoengine import NotUniqueError
 from rest_framework import permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -15,6 +16,7 @@ from core.pagination import StandardResultsSetPagination
 from lessons.documents import Lesson, Review, TutorQuestion
 from tutors.documents import Tutor
 
+from api.throttles import ComplaintThrottle, TutorQuestionThrottle
 from .serializers import (
     ComplaintCreateSerializer, ComplaintSerializer, ReviewCreateSerializer, ReviewSerializer,
     TutorQuestionAnswerSerializer, TutorQuestionCreateSerializer, TutorQuestionSerializer,
@@ -60,12 +62,16 @@ class StudentReviewCreateView(APIView):
             return Response({'detail': 'Chỉ được đánh giá sau khi buổi học hoàn thành.'}, status=409)
         if Review.objects(lesson=lesson).first() is not None:
             return Response({'detail': 'Buổi học này đã được đánh giá.'}, status=409)
-        review = Review(
-            lesson=lesson, student=student, tutor=lesson.tutor,
-            rating=serializer.validated_data['rating'],
-            comment=serializer.validated_data.get('comment') or None,
-            status='visible',
-        ).save()
+        try:
+            review = Review(
+                lesson=lesson, student=student, tutor=lesson.tutor,
+                rating=serializer.validated_data['rating'],
+                comment=serializer.validated_data.get('comment') or None,
+                status='visible',
+            ).save()
+        except NotUniqueError:
+            # Two simultaneous submissions both passed the check above.
+            return Response({'detail': 'Buổi học này đã được đánh giá.'}, status=409)
         # Keep the tutor aggregate consistent with the review collection.
         ratings = list(Review.objects(tutor=lesson.tutor, status='visible').scalar('rating'))
         lesson.tutor.rating_count = len(ratings)
@@ -79,6 +85,7 @@ class TutorQuestionListCreateView(APIView):
     """Read public questions and let an authenticated learner ask a tutor."""
 
     pagination_class = StandardResultsSetPagination
+    throttle_classes = [TutorQuestionThrottle]
 
     def get_authenticators(self):
         # drf-spectacular instantiates the view while generating the schema,
@@ -165,6 +172,7 @@ class TutorQuestionAnswerView(APIView):
 class StudentComplaintListCreateView(APIView):
     authentication_classes = [MongoJWTAuthentication]
     permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [ComplaintThrottle]
 
     def _student(self, request):
         return student_for_user(request.user.user)
@@ -193,6 +201,7 @@ class StudentComplaintListCreateView(APIView):
 class TutorComplaintListCreateView(APIView):
     authentication_classes = [TutorJWTAuthentication]
     permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [ComplaintThrottle]
 
     @extend_schema(tags=['Đánh giá & Khiếu nại'], responses={200: ComplaintSerializer(many=True)})
     def get(self, request):
