@@ -4,7 +4,7 @@ import { EyeInvisibleOutlined, EyeOutlined } from "@ant-design/icons";
 import Link from "@/components/AppLink";
 import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
-import { login } from "@/lib/api";
+import { login, resendVerificationEmail } from "@/lib/api";
 import { saveAuthSession, type ActorType } from "@/lib/auth-session";
 import { SocialLoginButtons } from "./SocialLoginButtons";
 
@@ -22,11 +22,24 @@ export function ClerkCombinedSignIn({ returnTo }: { returnTo: string }) {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [unverified, setUnverified] = useState(false);
+  const [notice, setNotice] = useState("");
+
+  async function resend() {
+    setNotice("");
+    try {
+      setNotice(await resendVerificationEmail(email.trim()));
+    } catch (reason) {
+      setNotice(authError(reason));
+    }
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setLoading(true);
     setError("");
+    setUnverified(false);
+    setNotice("");
     try {
       const result = await login({ email: email.trim(), password, accountType: "auto" });
       const actorType = ((result as typeof result & { actor_type?: ActorType }).actor_type ?? result.user.role) as ActorType;
@@ -35,6 +48,7 @@ export function ClerkCombinedSignIn({ returnTo }: { returnTo: string }) {
       router.replace(returnTo);
       router.refresh();
     } catch (reason) {
+      setUnverified((reason as { response?: { data?: { code?: string } } })?.response?.data?.code === "email_not_verified");
       setError(authError(reason));
     } finally {
       setLoading(false);
@@ -51,6 +65,7 @@ export function ClerkCombinedSignIn({ returnTo }: { returnTo: string }) {
           <label className="block text-sm font-semibold">Email<input required type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} className={input} placeholder="Nhập địa chỉ email" /></label>
           <label className="block text-sm font-semibold">Mật khẩu<div className="relative"><input required type={showPassword ? "text" : "password"} autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} className={`${input} pr-12`} placeholder="Nhập mật khẩu" /><button type="button" aria-label="Hiện hoặc ẩn mật khẩu" onClick={() => setShowPassword((value) => !value)} className="absolute bottom-0 right-0 grid h-11 w-11 place-items-center text-slate-400">{showPassword ? <EyeInvisibleOutlined /> : <EyeOutlined />}</button></div></label>
           {error && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
+          {unverified && <div className="space-y-2"><button type="button" onClick={() => void resend()} className="text-sm font-semibold text-blue-600 hover:underline">Gửi lại email xác minh</button>{notice && <p role="status" className="rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-sm text-blue-800">{notice}</p>}</div>}
           <div className="text-right"><Link href="/forgot-password" className="text-sm font-semibold text-blue-600 hover:underline">Quên mật khẩu?</Link></div>
           <button disabled={loading} className="h-12 w-full rounded-lg bg-slate-900 text-sm font-bold text-white shadow-md transition hover:bg-slate-800 disabled:opacity-60">{loading ? "Đang đăng nhập..." : "Đăng nhập"}</button>
         </form>

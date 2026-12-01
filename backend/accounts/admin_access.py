@@ -30,3 +30,29 @@ def require_admin_permission(permission):
             return redirect('dashboard-slash')
         return wrapped
     return decorator
+
+
+def client_ip_diagnostics(request):
+    """Super Admin only: show what the proxy chain really delivers.
+
+    Used once to pick ``TRUSTED_PROXY_COUNT``. Open it from a browser while
+    signed in as Super Admin; compare ``x_forwarded_for`` with your own public
+    IP (the entry equal to it, counted from the right, is the number of
+    trusted proxies to configure).
+    """
+    from django.conf import settings
+    from django.http import JsonResponse
+
+    from .documents import Admin
+    from .session import client_ip
+
+    admin = getattr(request, 'admin_account', None)
+    if admin is None or admin.role != Admin.ROLE_SUPER_ADMIN:
+        return JsonResponse({'detail': 'Chỉ Super Admin được xem trang này.'}, status=403)
+    return JsonResponse({
+        'remote_addr': request.META.get('REMOTE_ADDR', ''),
+        'x_forwarded_for': request.META.get('HTTP_X_FORWARDED_FOR', ''),
+        'cf_connecting_ip': request.META.get('HTTP_CF_CONNECTING_IP', ''),
+        'trusted_proxy_count_setting': getattr(settings, 'TRUSTED_PROXY_COUNT', 0),
+        'client_ip_used_by_app': client_ip(request),
+    }, json_dumps_params={'indent': 2})

@@ -2,10 +2,8 @@
 
 import { EyeInvisibleOutlined, EyeOutlined } from "@ant-design/icons";
 import Link from "@/components/AppLink";
-import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
-import { register } from "@/lib/api";
-import { saveAuthSession } from "@/lib/auth-session";
+import { register, resendVerificationEmail, type RegisterResult } from "@/lib/api";
 import { SocialLoginButtons } from "./SocialLoginButtons";
 
 function authError(error: unknown) {
@@ -21,7 +19,6 @@ function authError(error: unknown) {
 }
 
 export function ApiCombinedSignUp({ returnTo }: { returnTo: string }) {
-  const router = useRouter();
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -30,6 +27,21 @@ export function ApiCombinedSignUp({ returnTo }: { returnTo: string }) {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [registered, setRegistered] = useState<RegisterResult | null>(null);
+  const [notice, setNotice] = useState("");
+
+  async function resend() {
+    if (!registered) return;
+    setLoading(true);
+    setNotice("");
+    try {
+      setNotice(await resendVerificationEmail(registered.email));
+    } catch (reason) {
+      setNotice(authError(reason));
+    } finally {
+      setLoading(false);
+    }
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -40,21 +52,26 @@ export function ApiCombinedSignUp({ returnTo }: { returnTo: string }) {
     }
     setLoading(true);
     try {
-      const result = await register({ fullName: fullName.trim(), email: email.trim(), password });
-      saveAuthSession({
-        access: result.access,
-        refresh: result.refresh,
-        actorType: "user",
-        account: result.user as unknown as Record<string, unknown>,
-        source: "local",
-      });
-      router.replace(returnTo);
-      router.refresh();
+      setRegistered(await register({ fullName: fullName.trim(), email: email.trim(), password }));
     } catch (reason) {
       setError(authError(reason));
     } finally {
       setLoading(false);
     }
+  }
+
+  if (registered) {
+    return <main className="grid min-h-screen place-items-center bg-slate-50 px-4 py-10 text-slate-900">
+      <section className="w-full max-w-[500px] rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-xl shadow-slate-200/80 sm:p-12">
+        <h1 className="text-2xl font-bold">Kiểm tra email của bạn</h1>
+        <p className="mt-3 text-sm text-slate-600">{registered.message}</p>
+        <p className="mt-2 text-sm font-semibold text-slate-800">{registered.email}</p>
+        <p className="mt-2 text-xs text-slate-500">Hãy kiểm tra cả thư rác. Bạn chỉ đăng nhập được sau khi xác minh email.</p>
+        {notice && <p role="status" className="mt-4 rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-sm text-blue-800">{notice}</p>}
+        <button type="button" disabled={loading} onClick={() => void resend()} className="mt-6 h-11 w-full rounded-lg border border-slate-300 text-sm font-bold text-slate-800 transition hover:bg-slate-50 disabled:opacity-60">{loading ? "Đang gửi..." : "Gửi lại email xác minh"}</button>
+        <p className="mt-5 text-sm text-slate-600">Đã xác minh? <Link href={`/login?returnTo=${encodeURIComponent(returnTo)}`} className="font-bold text-blue-600">Đăng nhập</Link></p>
+      </section>
+    </main>;
   }
 
   const input = "mt-2 h-11 w-full rounded-lg border border-slate-200 bg-white px-4 text-sm outline-none transition focus:border-slate-500 focus:ring-1 focus:ring-slate-300";

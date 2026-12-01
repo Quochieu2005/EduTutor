@@ -44,6 +44,13 @@ class User(Document):
     # Incrementing this value invalidates every JWT issued before a password reset.
     token_version = IntField(default=1, min_value=1)
     password_reset_after = DateTimeField(null=True)
+    # Local sign-ups start unverified and cannot log in until the owner opens
+    # the emailed link. The default stays True so accounts created before this
+    # field existed (no stored value) keep working; ``email_verified_at`` is
+    # set only when ownership was actually proven.
+    email_verified = BooleanField(default=True)
+    email_verified_at = DateTimeField(null=True)
+    verification_resend_after = DateTimeField(null=True)
     created_at = DateTimeField(default=lambda: datetime.now(timezone.utc))
 
     meta = {
@@ -93,6 +100,28 @@ class UserPasswordResetToken(Document):
             'user', 'token_digest', '-created_at', ('user', '-created_at'),
             # Keep expired records for one extra hour so the per-account email
             # limit remains effective; API validation still expires links at 5m.
+            {'fields': ['expires_at'], 'expireAfterSeconds': 3600},
+        ],
+    }
+
+
+class UserEmailVerificationToken(Document):
+    """One-time email verification link for a newly registered User.
+
+    Only a keyed digest is stored; the raw token exists solely in the email.
+    """
+
+    user = ReferenceField(User, required=True, reverse_delete_rule=CASCADE, db_field='user_id')
+    token_digest = StringField(required=True, unique=True, max_length=64)
+    is_used = BooleanField(default=False)
+    expires_at = DateTimeField(required=True)
+    used_at = DateTimeField(null=True)
+    created_at = DateTimeField(default=lambda: datetime.now(timezone.utc))
+
+    meta = {
+        'collection': 'user_email_verification_tokens',
+        'indexes': [
+            'user', ('user', '-created_at'),
             {'fields': ['expires_at'], 'expireAfterSeconds': 3600},
         ],
     }

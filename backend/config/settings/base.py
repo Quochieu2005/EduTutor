@@ -203,6 +203,9 @@ CORS_ALLOW_CREDENTIALS = False
 PASSWORD_RESET_TOKEN_TTL_SECONDS = 300
 PASSWORD_RESET_RESEND_SECONDS = 60
 PASSWORD_RESET_EMAILS_PER_HOUR = 3
+EMAIL_VERIFICATION_TOKEN_TTL_SECONDS = 24 * 3600
+EMAIL_VERIFICATION_RESEND_SECONDS = 60
+EMAIL_VERIFICATION_EMAILS_PER_HOUR = 5
 
 # Social login credentials are server-side only. Configure them in ``.env``
 # locally and as environment variables on Render; never commit their values.
@@ -223,7 +226,15 @@ PAYMENT_RECONCILIATION_LOCK_SECONDS = int(
     _configured_value('PAYMENT_RECONCILIATION_LOCK_SECONDS', '300')
 )
 
+# How many trusted reverse proxies append to X-Forwarded-For before a request
+# reaches Django (Render: confirm with /admin/diagnostics/client-ip/).
+# 0/unset keeps DRF's default of using the whole header as the client id,
+# which a caller can rotate to dodge IP throttles; ``client_ip`` then falls
+# back to the right-most entry.
+TRUSTED_PROXY_COUNT = int(os.getenv('TRUSTED_PROXY_COUNT', '0') or 0)
+
 REST_FRAMEWORK = {
+    'NUM_PROXIES': TRUSTED_PROXY_COUNT or None,
     'EXCEPTION_HANDLER': 'api.exception_handlers.api_exception_handler',
     'DEFAULT_PAGINATION_CLASS': 'core.pagination.StandardResultsSetPagination',
     'PAGE_SIZE': 20,

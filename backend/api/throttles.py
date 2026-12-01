@@ -65,6 +65,11 @@ class TutorApplicationEmailThrottle(EmailKeyedThrottle):
     rate = '3/day'
 
 
+class VerificationEmailThrottle(EmailKeyedThrottle):
+    scope = 'verification_email'
+    rate = '5/hour'
+
+
 class TutorQuestionThrottle(UserKeyedThrottle):
     scope = 'tutor_question'
     rate = '10/hour'

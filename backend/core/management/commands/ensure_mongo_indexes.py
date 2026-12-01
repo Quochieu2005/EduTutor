@@ -7,7 +7,7 @@ from pymongo.errors import CollectionInvalid
 
 def domain_documents():
     """Import every domain document so MongoEngine can resolve references."""
-    from accounts.documents import Admin, AuthToken, Parent, Student, User, UserPasswordResetToken
+    from accounts.documents import Admin, AuthToken, Parent, Student, User, UserEmailVerificationToken, UserPasswordResetToken
     from core.documents import (
         AdminNotification, AuditLog, Banner, BlogCategory, BlogPost, Complaint, Contact, Invoice, Payment,
         NotificationDelivery, PaymentItem, SystemNotification, Transaction,
@@ -24,7 +24,7 @@ def domain_documents():
         Message, TutorQuestion, Payment, PaymentItem, BlogCategory, BlogPost, Complaint, Contact, Banner,
         TutorApplication, JobPosting, JobApplication, AuthToken, Transaction,
         Invoice, AuditLog, SystemNotification, NotificationDelivery, AdminNotification,
-        TutorAvailability, UserPasswordResetToken,
+        TutorAvailability, UserPasswordResetToken, UserEmailVerificationToken,
     )
 
 
