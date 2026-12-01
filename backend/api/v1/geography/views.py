@@ -59,7 +59,8 @@ class ProvinceListView(PublicGeographyView):
         request_count_by_province = {}
         active_subject_ids = _active_subject_ids()
         for job in JobPosting.objects(status='open').only('province', 'subject'):
-            if int(job.subject.id) in active_subject_ids:
+            # Online postings have no province.
+            if job.province is not None and int(job.subject.id) in active_subject_ids:
                 province_id = int(job.province.id)
                 request_count_by_province[province_id] = request_count_by_province.get(province_id, 0) + 1
         result = []

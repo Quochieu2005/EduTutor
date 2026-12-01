@@ -8,7 +8,9 @@ from mongoengine import NotUniqueError, ValidationError
 
 from core.admin_audit import record_admin_activity
 from core.admin_query_stats import reference_counts
-from tutors.documents import JobPosting, Subject, TutorSubject
+from core.documents import Contact
+from lessons.documents import LearningRequest, Lesson
+from tutors.documents import JobPosting, Subject, TutorSubject, TutorSubjectChangeRequest
 
 
 def subject_is_active(subject):
@@ -144,14 +146,18 @@ def subject_delete(request, slug):
     if subject is None:
         return JsonResponse({'ok': False, 'message': 'Không tìm thấy môn học.'}, status=404)
 
-    tutor_count = TutorSubject.objects(subject=subject).count()
-    job_count = JobPosting.objects(subject=subject).count()
-    if tutor_count or job_count:
-        details = []
-        if tutor_count:
-            details.append(f'{tutor_count} gia sư')
-        if job_count:
-            details.append(f'{job_count} tin tuyển dụng')
+    # Every collection that stores a reference to the subject must be empty,
+    # otherwise readers crash on the dangling reference after deletion.
+    usages = (
+        (TutorSubject.objects(subject=subject).count(), 'gia sư'),
+        (JobPosting.objects(subject=subject).count(), 'tin tuyển dụng'),
+        (Lesson.objects(subject=subject).count(), 'buổi học'),
+        (LearningRequest.objects(subject=subject).count(), 'yêu cầu học'),
+        (TutorSubjectChangeRequest.objects(subject=subject).count(), 'yêu cầu đổi môn dạy'),
+        (Contact.objects(subject=subject).count(), 'liên hệ'),
+    )
+    if any(count for count, _ in usages):
+        details = [f'{count} {label}' for count, label in usages if count]
         return JsonResponse({
             'ok': False,
             'message': f"Không thể xóa môn học đang được sử dụng bởi {', '.join(details)}.",
