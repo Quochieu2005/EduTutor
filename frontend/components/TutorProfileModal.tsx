@@ -416,6 +416,19 @@ export function TutorProfileModal({
                     </span>
                   </div>
                 </div>
+                {tutor.subjectPrices && tutor.subjectPrices.length > 0 && (
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 text-xs">
+                    <span className="text-slate-400 block text-[11px]">Học phí theo môn:</span>
+                    <ul className="mt-1.5 space-y-1">
+                      {tutor.subjectPrices.map((item) => (
+                        <li key={`${item.name}-${item.level ?? ""}`} className="flex items-center justify-between gap-3">
+                          <span className="font-semibold text-slate-800">{item.name}{item.level ? <span className="font-normal text-slate-500"> · {item.level}</span> : null}</span>
+                          <span className="font-bold text-blue-600">{new Intl.NumberFormat("vi-VN").format(item.price)} VNĐ/giờ</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </div>
 
               {/* Bảng thời gian có thể dạy (Ảnh 4 - Thứ 2 đến CN x Sáng, Chiều, Tối) */}
