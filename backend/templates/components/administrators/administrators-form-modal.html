@@ -28,6 +28,7 @@
       <label>Trạng thái<select name="status" required><option value="1">Active</option><option value="0">Inactive</option></select></label>
       <label>Mật khẩu<span class="password-field"><input name="password" type="password" minlength="8" maxlength="72" placeholder="Tối thiểu 8 ký tự" /><button class="password-toggle" type="button" aria-label="Hiện mật khẩu" data-administrator-password-toggle></button></span></label>
       <label>Xác nhận mật khẩu<span class="password-field"><input name="password_confirmation" type="password" minlength="8" maxlength="72" placeholder="Nhập lại mật khẩu" /><button class="password-toggle" type="button" aria-label="Hiện mật khẩu" data-administrator-password-toggle></button></span></label>
+      <label>Mật khẩu hiện tại<span class="password-field"><input name="current_password" type="password" maxlength="72" autocomplete="current-password" placeholder="Bắt buộc khi đổi email hoặc mật khẩu của chính bạn" /></span></label>
       <p class="administrator-password-help" data-administrator-password-help>Mật khẩu là bắt buộc khi tạo quản trị viên.</p>
       <button class="add-user-save" type="submit">Lưu thay đổi</button>
     </form>
