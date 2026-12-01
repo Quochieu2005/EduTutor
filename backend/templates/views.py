@@ -1791,8 +1791,17 @@ def _tutor_form_values(request, tutor=None):
 
 
 def _save_tutor_relations(tutor, values):
-    TutorSubject.objects(tutor=tutor).delete()
-    TutorTeachingArea.objects(tutor=tutor).delete()
+    # The admin form edits a single subject and area. A tutor may hold more
+    # (e.g. approved subject-change requests), so only replace the full set
+    # when there is at most one; otherwise update just the submitted entry.
+    if TutorSubject.objects(tutor=tutor).count() <= 1:
+        TutorSubject.objects(tutor=tutor).delete()
+    else:
+        TutorSubject.objects(tutor=tutor, subject=values['subject']).delete()
+    if TutorTeachingArea.objects(tutor=tutor).count() <= 1:
+        TutorTeachingArea.objects(tutor=tutor).delete()
+    else:
+        TutorTeachingArea.objects(tutor=tutor, province=values['province'], ward=values['ward']).delete()
     TutorSubject(tutor=tutor, subject=values['subject'], level=values['subject_level'], price_per_hour=values['subject_price']).save()
     TutorTeachingArea(tutor=tutor, province=values['province'], ward=values['ward']).save()
     TutorAvailability.objects(tutor=tutor).delete()
@@ -1862,7 +1871,7 @@ def tutor_edit(request, slug):
         values = _tutor_form_values(request, tutor)
         assert_email_available(values['email'], exclude_kind='tutor', exclude_id=tutor.id)
         old_public_id = tutor.avatar_public_id
-        for field in ('name', 'email', 'phone', 'headline', 'bio', 'education_level', 'experience_years', 'hourly_rate_min', 'hourly_rate_max', 'teaching_mode', 'status', 'is_verified'):
+        for field in ('name', 'email', 'phone', 'headline', 'bio', 'education_level', 'experience_years', 'hourly_rate_min', 'hourly_rate_max', 'teaching_mode', 'status'):
             setattr(tutor, field, values[field])
         if values['avatar_upload']:
             asset = upload_tutor_avatar(values['avatar_upload'], tutor.slug)
@@ -2130,23 +2139,24 @@ def tutor_application_document(request, application_id, document_type):
             return HttpResponse('CV DOCX không thể hiển thị xem trước.', status=422)
         response['Content-Disposition'] = 'inline; filename="CV.html"'
         response['X-Content-Type-Options'] = 'nosniff'
+        response['Content-Security-Policy'] = "sandbox; default-src 'none'; style-src 'unsafe-inline'"
         return response
-    if content_type in ('application/octet-stream', 'binary/octet-stream'):
-        # Cloudinary may omit the original extension for raw assets. Infer the
-        # browser-renderable media type from its magic bytes before falling
-        # back to the URL extension.
-        if content.startswith(b'%PDF-'):
-            content_type = 'application/pdf'
-        elif content.startswith(b'\x89PNG\r\n\x1a\n'):
-            content_type = 'image/png'
-        elif content.startswith(b'\xff\xd8\xff'):
-            content_type = 'image/jpeg'
-        elif content.startswith(b'RIFF') and content[8:12] == b'WEBP':
-            content_type = 'image/webp'
-        else:
-            content_type = guessed_type or 'application/octet-stream'
+    # The remote Content-Type is attacker-influenced (applicants upload these
+    # files anonymously). Decide the type from magic bytes and serve only
+    # formats that cannot execute script (no HTML/SVG).
+    if content.startswith(b'%PDF-'):
+        content_type = 'application/pdf'
+    elif content.startswith(b'\x89PNG\r\n\x1a\n'):
+        content_type = 'image/png'
+    elif content.startswith(b'\xff\xd8\xff'):
+        content_type = 'image/jpeg'
+    elif content.startswith(b'RIFF') and content[8:12] == b'WEBP':
+        content_type = 'image/webp'
+    else:
+        return HttpResponse('Định dạng tài liệu không được hỗ trợ xem trước.', status=415)
+    extension = {'application/pdf': '.pdf', 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp'}[content_type]
     response = HttpResponse(content, content_type=content_type)
-    response['Content-Disposition'] = f'inline; filename="{field_info[1]}{suffix or ".bin"}"'
+    response['Content-Disposition'] = f'inline; filename="{field_info[1]}{extension}"'
     response['X-Content-Type-Options'] = 'nosniff'
     return response
 
@@ -3256,6 +3266,12 @@ def administrator_edit(request, slug):
 
         password = request.POST.get('password', '')
         password_confirmation = request.POST.get('password_confirmation', '')
+        # Changing the login email or password is a credential change: a
+        # hijacked open session must not be able to do it silently.
+        if (password or values['email'] != admin.email) and not admin.check_password(
+            request.POST.get('current_password', '')
+        ):
+            raise ValueError('Cần nhập đúng mật khẩu hiện tại để đổi email hoặc mật khẩu.')
         if password:
             if len(password) < 8:
                 raise ValueError('Mật khẩu mới phải có ít nhất 8 ký tự.')
