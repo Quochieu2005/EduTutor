@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { useEduClerk, useEduUser } from "@/lib/auth";
 import { AUTH_SESSION_EVENT, clearAuthSession, getAuthSession, isAuthSignOutInProgress, saveAuthSession, type ActorType } from "@/lib/auth-session";
 import { edututorApi } from "@/lib/edututor-api";
-import type { LessonSession, PostedClassWithApplications, TutorAvailability } from "@/lib/edututor-api";
+import type { LessonSession, PostedClassWithApplications } from "@/lib/edututor-api";
 import { toast } from "@/lib/toast";
 import { API_DATA_CHANGED_EVENT, getLessons, proposeLessonSchedule, updateLessonStatus } from "@/lib/api";
 import type { LessonRequest, ScheduleProposalPayload } from "@/lib/types";
@@ -69,11 +69,6 @@ export default function ProfilePage() {
   const [profileLoaded, setProfileLoaded] = useState(false);
   const [passwordForm, setPasswordForm] = useState({ current_password: "", new_password: "", confirm_password: "" });
   const [passwordSaving, setPasswordSaving] = useState(false);
-  const [tutorRequests, setTutorRequests] = useState<LessonRequest[]>([]);
-  const [tutorRequestsLoading, setTutorRequestsLoading] = useState(false);
-  const [availabilitySlots, setAvailabilitySlots] = useState<TutorAvailability["slots"]>([]);
-  const [availabilityLoading, setAvailabilityLoading] = useState(false);
-  const [availabilitySaving, setAvailabilitySaving] = useState(false);
   const [userTab, setUserTab] = useState<"overview" | "profile" | "applications" | "lessons" | "schedule" | "timetable" | "security">("overview");
   const [learnerRequests, setLearnerRequests] = useState<LessonRequest[]>([]);
   const [learnerSessions, setLearnerSessions] = useState<LessonSession[]>([]);
@@ -196,54 +191,9 @@ export default function ProfilePage() {
     };
   }, [refreshLearnerData, refreshPostedClasses, userTab]);
 
-  useEffect(() => {
-    if (!authResolved || !isSignedIn || actorType !== "tutor" || getAuthSession()?.actorType !== "tutor") return;
-    let cancelled = false;
-    const initialLoad = window.setTimeout(() => {
-      if (cancelled) return;
-      setTutorRequestsLoading(true);
-      setAvailabilityLoading(true);
-      Promise.all([getLessons(), edututorApi.myTutorAvailability()]).then(([records, availability]) => {
-        if (!cancelled) {
-          setTutorRequests(records);
-          setAvailabilitySlots(availability.slots);
-        }
-      }).catch(() => {
-        if (!cancelled) {
-          setTutorRequests([]);
-          toast.error("Không tải được yêu cầu hoặc lịch có thể dạy của gia sư.");
-        }
-      }).finally(() => {
-        if (!cancelled) {
-          setTutorRequestsLoading(false);
-          setAvailabilityLoading(false);
-        }
-      });
-    }, 0);
-    return () => { cancelled = true; window.clearTimeout(initialLoad); };
-  }, [actorType, authResolved, isSignedIn]);
-
-  function toggleAvailability(weekday: number, period: "morning" | "afternoon" | "evening") {
-    setAvailabilitySlots((current) => {
-      const exists = current.some((slot) => slot.weekday === weekday && slot.period === period);
-      return exists
-        ? current.filter((slot) => !(slot.weekday === weekday && slot.period === period))
-        : [...current, { weekday, period }];
-    });
-  }
-
-  async function saveAvailability() {
-    setAvailabilitySaving(true);
-    try {
-      const result = await edututorApi.updateMyTutorAvailability(availabilitySlots);
-      setAvailabilitySlots(result.slots);
-      toast.success("Đã cập nhật lịch có thể dạy. Lịch mới đã hiển thị trên hồ sơ công khai.");
-    } catch {
-      toast.error("Không thể lưu lịch có thể dạy. Vui lòng thử lại.");
-    } finally {
-      setAvailabilitySaving(false);
-    }
-  }
+  // Tutors never reach this branch: they are rendered by <TutorPortal/> above,
+  // which loads its own data. (A copy of its requests lived here and, once a
+  // temporary password is enforced, only produced an error toast.)
 
   async function handleProfileSave(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -399,7 +349,7 @@ export default function ProfilePage() {
       await signOut();
       router.replace("/");
     } catch {
-      setDeleteError("Không thể xóa tài khoản lúc này. API hiện chưa hỗ trợ thao tác này.");
+      setDeleteError("Hiện bạn chưa thể tự xóa tài khoản trên website. Vui lòng liên hệ hotline EduTutor 0931 44 9696 để được hỗ trợ.");
     }
   };
 
@@ -580,50 +530,6 @@ export default function ProfilePage() {
           {learnerRequestsLoading ? <p className="rounded-2xl bg-white py-8 text-center text-sm text-slate-500">Đang tải thời khóa biểu...</p> : <WeeklyTimetable sessions={learnerSessions} role="learner" />}
         </section>}
 
-        {String(actorType) === "tutor" && (
-          <section className="bg-white rounded-2xl border border-gray-200 shadow-xs p-6 space-y-5">
-            <div className="border-b border-gray-100 pb-4">
-              <h2 className="text-xl font-bold">Hồ sơ gia sư</h2>
-              <p className="text-xs text-gray-500 mt-1">Thông tin giảng dạy được quản lý và xác minh bởi EduTutor.</p>
-            </div>
-            <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
-              <div className="rounded-xl bg-slate-50 p-4"><dt className="text-gray-500">Trạng thái</dt><dd className="mt-1 font-bold text-emerald-700">{apiAccount.status === "active" ? "Đang hoạt động" : String(apiAccount.status ?? "Chưa cập nhật")}</dd></div>
-              <div className="rounded-xl bg-slate-50 p-4"><dt className="text-gray-500">Hình thức dạy</dt><dd className="mt-1 font-bold">{apiAccount.teaching_mode === "both" ? "Online và trực tiếp" : apiAccount.teaching_mode === "online" ? "Online" : apiAccount.teaching_mode === "offline" ? "Trực tiếp" : "Chưa cập nhật"}</dd></div>
-              <div className="rounded-xl bg-slate-50 p-4"><dt className="text-gray-500">Kinh nghiệm</dt><dd className="mt-1 font-bold">{String(apiAccount.experience_years ?? 0)} năm</dd></div>
-              <div className="rounded-xl bg-slate-50 p-4"><dt className="text-gray-500">Đánh giá</dt><dd className="mt-1 font-bold">{String(apiAccount.rating_avg ?? 0)} / 5 ({String(apiAccount.rating_count ?? 0)} lượt)</dd></div>
-            </dl>
-            <div className="flex flex-wrap gap-3"><Link href="/lessons" className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-700">Lịch dạy và yêu cầu</Link><Link href="/classes" className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold hover:bg-slate-50">Danh sách lớp</Link></div>
-            <div className="border-t border-slate-100 pt-5">
-              <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div><h3 className="font-bold">Lịch có thể dạy</h3><p className="mt-1 text-xs text-slate-500">Chọn các buổi bạn còn trống. Lịch này được hiển thị trực tiếp trên hồ sơ gia sư.</p></div>
-                <button type="button" onClick={() => void saveAvailability()} disabled={availabilityLoading || availabilitySaving} className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-60">
-                  {availabilitySaving ? "Đang lưu..." : "Lưu lịch có thể dạy"}
-                </button>
-              </div>
-              {availabilityLoading ? <p className="py-6 text-center text-sm text-slate-500">Đang tải lịch...</p> : (
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[720px] border-collapse text-center text-xs">
-                    <thead><tr><th className="border border-slate-200 bg-slate-50 p-2 text-left">Buổi</th>{[0, 1, 2, 3, 4, 5, 6].map((day) => <th key={day} className="border border-slate-200 bg-slate-50 p-2">{dayLabels[day + 2]}</th>)}</tr></thead>
-                    <tbody>{([ ["morning", "Sáng"], ["afternoon", "Chiều"], ["evening", "Tối"] ] as const).map(([period, label]) => (
-                      <tr key={period}><th className="border border-slate-200 bg-slate-50 p-2 text-left">{label}</th>{[0, 1, 2, 3, 4, 5, 6].map((day) => {
-                        const selected = availabilitySlots.some((slot) => slot.weekday === day && slot.period === period);
-                        return <td key={day} className="border border-slate-200 p-1"><button type="button" aria-pressed={selected} onClick={() => toggleAvailability(day, period)} className={`h-10 w-full rounded-lg font-bold transition-colors ${selected ? "bg-blue-600 text-white" : "bg-slate-50 text-slate-400 hover:bg-blue-50 hover:text-blue-700"}`}>{selected ? "Có thể dạy" : "Bận"}</button></td>;
-                      })}</tr>
-                    ))}</tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-            <div className="border-t border-slate-100 pt-5">
-              <div className="mb-4 flex items-center justify-between gap-3">
-                <div><h3 className="font-bold">Yêu cầu mời dạy gửi đến bạn</h3><p className="mt-1 text-xs text-slate-500">Yêu cầu từ học viên/phụ huynh được lấy trực tiếp từ API.</p></div>
-                <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-bold text-blue-700">{tutorRequests.length}</span>
-              </div>
-              {tutorRequestsLoading ? <p className="py-5 text-center text-sm text-slate-500">Đang tải yêu cầu...</p> : tutorRequests.length === 0 ? <p className="rounded-xl bg-slate-50 px-4 py-6 text-center text-sm text-slate-500">Chưa có yêu cầu mời dạy nào gửi đến tài khoản này.</p> : <div className="space-y-3">{tutorRequests.slice(0, 5).map((request) => <article key={request.id} className="rounded-xl border border-slate-200 p-4 text-sm"><div className="flex items-start justify-between gap-3"><div><h4 className="font-bold text-slate-900">{request.studentName} — {request.subject}</h4><p className="mt-1 text-xs text-slate-500">{request.studentPhone || "Chưa có số điện thoại"}</p></div><span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700">{request.status === "pending" ? "Chờ phản hồi" : request.status}</span></div>{request.message && <p className="mt-3 rounded-lg bg-slate-50 p-3 text-xs leading-5 text-slate-700">{request.message}</p>}</article>)}</div>}
-            </div>
-          </section>
-        )}
-
         {actorType === "admin" && (
           <section className="bg-white rounded-2xl border border-gray-200 shadow-xs p-6 space-y-5">
             <div className="border-b border-gray-100 pb-4"><h2 className="text-xl font-bold">Tài khoản quản trị</h2><p className="text-xs text-gray-500 mt-1">Bạn đang đăng nhập giao diện người dùng bằng tài khoản Admin.</p></div>
@@ -744,7 +650,7 @@ export default function ProfilePage() {
             <div className="flex items-end"><button disabled={passwordSaving} className="h-11 rounded-xl bg-slate-900 px-5 text-sm font-bold text-white hover:bg-slate-800 disabled:opacity-60">{passwordSaving ? "Đang cập nhật..." : "Đổi mật khẩu"}</button></div>
           </form>}
           <div className="pt-4 border-t border-gray-100 flex items-center justify-between gap-4">
-            <div><strong className="text-sm">Xóa tài khoản</strong><p className="text-xs text-gray-500 mt-1">Hành động này là vĩnh viễn và không thể hoàn tác.</p></div>
+            <div><strong className="text-sm">Xóa tài khoản</strong><p className="text-xs text-gray-500 mt-1">Hành động này là vĩnh viễn. Hiện cần liên hệ hotline EduTutor để xóa tài khoản.</p></div>
             <button type="button" onClick={() => setDeleteDialogOpen(true)} className="text-sm font-semibold text-rose-600 hover:text-rose-700 cursor-pointer">Xóa tài khoản</button>
           </div>
         </section>}

@@ -228,7 +228,7 @@ export function TutorProfileModal({
             formData.notes.trim(),
           ].filter(Boolean).join(" "),
         });
-        setFormSuccessMessage(result.message || "Đã gửi tới mục Phản hồi liên hệ của Admin.");
+        setFormSuccessMessage(result.message || "Đã gửi yêu cầu tư vấn. EduTutor sẽ liên hệ với bạn sớm.");
       } else {
         if (!isSignedIn) {
           setFormError("Bạn cần đăng nhập tài khoản học viên hoặc phụ huynh để mời gia sư dạy.");
@@ -243,7 +243,7 @@ export function TutorProfileModal({
         });
         setFormSuccessMessage(result.email_sent
           ? `${result.message} Email đã được gửi tới gia sư ${tutor.name}.`
-          : `${result.message} Yêu cầu đã vào tài khoản gia sư và Admin, nhưng email chưa gửi được. Vui lòng kiểm tra cấu hình SMTP.`);
+          : `${result.message} Yêu cầu đã được lưu và hiển thị cho gia sư; thông báo qua email có thể đến chậm hơn.`);
       }
 
       promoteAuthSessionToStudent();

@@ -450,6 +450,7 @@ class RecruitmentJobListView(PublicRecruitmentView):
                 Q(title__icontains=search)
                 | Q(description__icontains=search)
                 | Q(grade__icontains=search)
+                | Q(slug__icontains=search)
             )
         if subject_slug := query.validated_data.get('subject'):
             subject = Subject.objects(
