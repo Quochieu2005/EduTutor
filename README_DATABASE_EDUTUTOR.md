@@ -4,7 +4,7 @@ EduTutor stores business data in **MongoDB** through MongoEngine. SQLite remains
 enabled only for Django's own administration, sessions and migrations; it is not
 the source of truth for application data.
 
-The schema currently has 36 MongoDB collections (the 26 core ones below plus `wards`, `tutor_availability`, `tutor_questions`, `tutor_subject_change_requests`, `complaints`, `system_notifications`, `notification_deliveries`, `admin_notifications`, `users` and `user_password_reset_tokens`). MongoEngine creates a collection and its
+The schema currently has 37 MongoDB collections (the 26 core ones below plus `wards`, `tutor_availability`, `tutor_questions`, `tutor_subject_change_requests`, `complaints`, `system_notifications`, `notification_deliveries`, `admin_notifications`, `users`, `user_password_reset_tokens` and `user_email_verification_tokens`). MongoEngine creates a collection and its
 indexes when the corresponding document is first saved. References below are
 MongoEngine `ReferenceField`s (the MongoDB equivalent of a foreign-key link).
 
@@ -30,6 +30,8 @@ MongoEngine `ReferenceField`s (the MongoDB equivalent of a foreign-key link).
 | `backend/tutors/documents.py` | Tutor, catalogue and recruitment documents |
 | `backend/lessons/documents.py` | Learning request, lesson, review and message documents |
 | `backend/core/documents.py` | Payment, CMS and audit documents |
+
+Website `users` created by local sign-up have `email_verified=false` until the owner opens the emailed link (single-use token stored as a keyed digest in `user_email_verification_tokens`, 24 h TTL); they cannot log in before that. Rows without the field (created earlier) count as verified. Accounts created or linked through Google/Facebook/Clerk are verified by the provider.
 
 `User` is a legacy collection left in the codebase only for backward compatibility.
 New learner/parent accounts must be created in `students` or `parents`, never in

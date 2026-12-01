@@ -32,7 +32,8 @@ def client_ip(request):
     """
     if settings.DEBUG:
         return request.META.get('REMOTE_ADDR', '')
-    forwarded = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    forwarded = [part.strip() for part in request.META.get('HTTP_X_FORWARDED_FOR', '').split(',') if part.strip()]
     if forwarded:
-        return forwarded.split(',')[-1].strip()
+        hops = getattr(settings, 'TRUSTED_PROXY_COUNT', 0) or 1
+        return forwarded[-min(hops, len(forwarded))]
     return request.META.get('REMOTE_ADDR', '')

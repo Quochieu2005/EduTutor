@@ -13,7 +13,6 @@ Class-based views
 Including another URLconf
     1. Import the include() function: from django.urls import include, path
 
-from accounts.admin_access import require_admin_permission
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
 from django.conf import settings
@@ -21,7 +20,7 @@ from django.contrib.staticfiles.urls import staticfiles_urlpatterns
 from django.views.generic import RedirectView
 from django.urls import include, path
 
-from accounts.admin_access import require_admin_permission
+from accounts.admin_access import client_ip_diagnostics, require_admin_permission
 
 from templates.views import (
     account_settings,
@@ -110,6 +109,7 @@ urlpatterns = [
     path('api/', include('api.urls')),
     path('admin/dashboard', dashboard, name='dashboard'),
     path('admin/dashboard/', dashboard, name='dashboard-slash'),
+    path('admin/diagnostics/client-ip/', client_ip_diagnostics, name='admin-client-ip-diagnostics'),
     path('admin/chats/', chats, name='chats'),
     path('admin/notifications/mark-read/', mark_admin_notifications_read, name='admin-notifications-mark-read'),
     path('admin/notifications/live/', admin_notifications_live, name='admin-notifications-live'),

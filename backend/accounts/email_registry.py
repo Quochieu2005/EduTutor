@@ -41,7 +41,7 @@ def email_owners(email, *, exclude_kind=None, exclude_id=None):
     user = User.objects(email=email).only(
         'email', 'username', 'display_name', 'phone', 'avatar',
         'password_hash', 'account_type', 'oauth_provider', 'token_version',
-        'created_at',
+        'created_at', 'email_verified', 'email_verified_at',
     ).first()
     if user is not None:
         account_type = getattr(user, 'account_type', None)

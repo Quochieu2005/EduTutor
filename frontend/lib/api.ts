@@ -385,9 +385,15 @@ export async function loginWithSocial(
   };
 }
 
-export async function register(
-  payload: RegisterPayload,
-): Promise<AuthTokens & { user: User }> {
+export type RegisterResult = {
+  verificationRequired: boolean;
+  email: string;
+  emailSent: boolean;
+  message: string;
+};
+
+/** Creates an unverified account. No session is issued until the email link is opened. */
+export async function register(payload: RegisterPayload): Promise<RegisterResult> {
   const username =
     payload.fullName
       .normalize("NFD")
@@ -406,17 +412,27 @@ export async function register(
     },
     publicAuthRequest,
   );
+  return {
+    verificationRequired: Boolean(data.verification_required),
+    email: String(data.email ?? payload.email),
+    emailSent: Boolean(data.email_sent),
+    message: String(data.message ?? ""),
+  };
+}
+
+export async function verifyEmail(token: string): Promise<UnifiedAuthResponse> {
+  const { data } = await api.post("/v1/accounts/email/verify/", { token }, publicAuthRequest);
   sessionExpiredToastShown = false;
   return {
     ...data,
-    user: {
-      id: data.user.id,
-      email: data.user.email,
-      fullName: data.user.display_name ?? data.user.username,
-      role: "user",
-      phone: payload.phone,
-    },
+    actor_type: data.actor_type as ActorType,
+    account: data.account as Record<string, unknown>,
   };
+}
+
+export async function resendVerificationEmail(email: string): Promise<string> {
+  const { data } = await api.post("/v1/accounts/email/resend/", { email }, publicAuthRequest);
+  return String(data.message ?? "");
 }
 
 export async function getTutors(
