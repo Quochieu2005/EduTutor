@@ -33,6 +33,7 @@ from accounts.cloudinary_media import (
     delete_asset, upload_admin_avatar, upload_banner_image, upload_blog_thumbnail,
     upload_tutor_avatar,
 )
+from accounts.passwords import check_bcrypt_password
 from accounts.session import admin_session_is_valid, clear_admin_session
 from core.documents import AuditLog, Banner, BlogCategory, BlogPost, Complaint, Contact, Payment, SystemNotification
 from core.admin_audit import activity_logs, record_admin_activity
@@ -119,6 +120,33 @@ def _admin_reset_rate_key(request, email):
     return 'admin-password-reset-rate:' + salted_hmac(
         'edututor.admin-password-reset-rate', f'{email}|{address}',
     ).hexdigest()
+
+
+ADMIN_LOGIN_MAX_FAILURES = 5
+ADMIN_LOGIN_LOCK_SECONDS = 15 * 60
+# A valid bcrypt hash used only to keep unknown-email logins as slow as real ones.
+_ADMIN_DUMMY_HASH = '$2b$12$aPbQIwN/OjUqes3BN7ztSedWYYSGYjLqNBmmTX0WtqgncSZ4i7XxG'
+
+
+def _admin_login_keys(request, email):
+    address = request.META.get('REMOTE_ADDR', '')
+    return [
+        'admin-login-fail:' + salted_hmac('edututor.admin-login', f'email|{email}').hexdigest(),
+        'admin-login-fail:' + salted_hmac('edututor.admin-login', f'ip|{address}').hexdigest(),
+    ]
+
+
+def _admin_login_locked(keys):
+    return any((cache.get(key) or 0) >= ADMIN_LOGIN_MAX_FAILURES for key in keys)
+
+
+def _admin_login_record_failure(keys):
+    for key in keys:
+        cache.add(key, 0, ADMIN_LOGIN_LOCK_SECONDS)
+        try:
+            cache.incr(key)
+        except ValueError:
+            cache.set(key, 1, ADMIN_LOGIN_LOCK_SECONDS)
 
 
 MANAGEMENT_PAGES = {
@@ -4062,9 +4090,18 @@ def sign_in(request):
         if request.method == 'POST':
             entered_email = request.POST.get('email', '').strip().lower()
             password = request.POST.get('password', '')
+            login_keys = _admin_login_keys(request, entered_email)
+            if _admin_login_locked(login_keys):
+                return render(request, 'auth/sign-in.html', {
+                    'auth_error': 'Đăng nhập sai quá nhiều lần. Vui lòng thử lại sau 15 phút.',
+                    'entered_email': entered_email,
+                }, status=429)
             admin = Admin.objects(email=entered_email).first()
+            if admin is None:
+                check_bcrypt_password(password, _ADMIN_DUMMY_HASH)
 
             if admin is None or not admin.check_password(password):
+                _admin_login_record_failure(login_keys)
                 return render(request, 'auth/sign-in.html', {
                     'auth_error': 'Email hoặc mật khẩu không chính xác.',
                     'entered_email': entered_email,
@@ -4076,6 +4113,8 @@ def sign_in(request):
                     'entered_email': entered_email,
                 }, status=403)
 
+            for key in login_keys:
+                cache.delete(key)
             logged_in_at = datetime.now(timezone.utc)
             request.session.cycle_key()
             request.session.set_expiry(settings.ADMIN_SESSION_MAX_AGE)
