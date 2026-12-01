@@ -181,13 +181,14 @@ class TutorSubjectChangeRequest(TimestampedDocument):
 
     ACTION_ADD = 'add'
     ACTION_REMOVE = 'remove'
+    ACTION_UPDATE_PRICE = 'update_price'
     STATUS_PENDING = 'pending'
     STATUS_APPROVED = 'approved'
     STATUS_REJECTED = 'rejected'
 
     tutor = ReferenceField(Tutor, required=True, db_field='tutor_id')
     subject = ReferenceField(Subject, required=True, db_field='subject_id')
-    action = StringField(required=True, choices=(ACTION_ADD, ACTION_REMOVE))
+    action = StringField(required=True, choices=(ACTION_ADD, ACTION_REMOVE, ACTION_UPDATE_PRICE))
     level = StringField(max_length=150, null=True)
     price_per_hour = IntField(null=True, min_value=0)
     note = StringField(max_length=1000, null=True)

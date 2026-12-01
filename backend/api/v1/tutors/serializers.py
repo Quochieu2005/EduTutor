@@ -295,12 +295,14 @@ class TutorAvailabilityResponseSerializer(serializers.Serializer):
 
 class TutorSubjectChangeRequestSerializer(serializers.Serializer):
     subject_id = serializers.IntegerField(min_value=1)
-    action = serializers.ChoiceField(choices=('add', 'remove'))
+    action = serializers.ChoiceField(choices=('add', 'remove', 'update_price'))
     level = serializers.CharField(max_length=150, required=False, allow_blank=True)
     price_per_hour = serializers.IntegerField(min_value=0, max_value=MAX_HOURLY_RATE, required=False, allow_null=True)
     note = serializers.CharField(max_length=1000, required=False, allow_blank=True)
 
     def validate(self, attrs):
+        if attrs['action'] == 'update_price' and attrs.get('price_per_hour') is None:
+            raise serializers.ValidationError({'price_per_hour': 'Vui lòng nhập học phí mới cho môn này.'})
         if attrs['action'] == 'add' and attrs.get('price_per_hour') is None:
             # The fee is optional in the database, but requiring it here gives
             # Admin enough information to approve a new teaching subject.

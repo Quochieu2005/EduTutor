@@ -47,7 +47,8 @@ def _active_admin_or_response(request):
 def _notify_tutor(change, approved):
     """Create one in-app notification for the affected tutor after review."""
     verb = 'đã được duyệt' if approved else 'đã bị từ chối'
-    message = f'Yêu cầu {"thêm" if change.action == "add" else "gỡ"} môn {change.subject.name} {verb}.'
+    action_text = {'add': 'thêm', 'remove': 'gỡ', 'update_price': 'đổi học phí'}.get(change.action, 'cập nhật')
+    message = f'Yêu cầu {action_text} môn {change.subject.name} {verb}.'
     notification = SystemNotification(
         title='Cập nhật môn dạy', message=message,
         audience=SystemNotification.AUDIENCE_TUTORS,
@@ -73,7 +74,7 @@ def tutor_subject_change_requests(request):
     for change in changes:
         rows.append({
             'change': change,
-            'action_label': 'Thêm môn' if change.action == 'add' else 'Gỡ môn',
+            'action_label': {'add': 'Thêm môn', 'remove': 'Gỡ môn', 'update_price': 'Đổi học phí'}.get(change.action, change.action),
             'created_at': _format_vietnam_time(change.created_at),
         })
     return render(request, 'admin/tutor_subject_changes/index.html', {
@@ -125,6 +126,13 @@ def tutor_subject_change_review(request, change_id):
                     tutor=change.tutor, subject=subject, level=change.level,
                     price_per_hour=change.price_per_hour,
                 ).save()
+        elif change.action == TutorSubjectChangeRequest.ACTION_UPDATE_PRICE:
+            updated = TutorSubject.objects(tutor=change.tutor, subject=change.subject).update(
+                set__price_per_hour=change.price_per_hour,
+            )
+            if not updated:
+                messages.error(request, 'Gia sư không còn dạy môn này; không thể đổi học phí.')
+                return redirect('admin-tutor-subject-changes')
         else:
             TutorSubject.objects(tutor=change.tutor, subject=change.subject).delete()
         change.status = TutorSubjectChangeRequest.STATUS_APPROVED
