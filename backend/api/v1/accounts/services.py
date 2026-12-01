@@ -175,11 +175,13 @@ def clerk_exchange(*, claims, email, display_name='', avatar=''):
         conflicting = [owner for owner in email_owners(email) if owner['kind'] in {'tutor', 'admin'}]
         if conflicting:
             raise SocialTokenError('Email này đang thuộc một loại tài khoản khác trong EduTutor.')
-        # A verified Clerk session can safely recover a legacy local account
-        # with the same email. Keep its bcrypt password so local login keeps
-        # working, and bind the immutable Clerk subject for future exchanges.
+        # A verified Clerk session can recover a legacy local account with the
+        # same email and bind the immutable Clerk subject. The old local
+        # password is discarded (the owner can set a new one by email reset)
+        # because the local sign-up never verified the address.
         if existing.oauth_uid and (existing.oauth_provider != 'clerk' or existing.oauth_uid != subject):
             raise SocialTokenError('Email này đã liên kết với tài khoản mạng xã hội khác.')
+        _adopt_unverified_local_login(existing)
         existing.oauth_provider = 'clerk'
         existing.oauth_uid = subject
         if display_name:
@@ -214,6 +216,21 @@ def clerk_exchange(*, claims, email, display_name='', avatar=''):
     except NotUniqueError as error:
         raise SocialTokenError('Không thể đồng bộ tài khoản Clerk. Vui lòng thử lại.') from error
     return user, True
+
+
+def _adopt_unverified_local_login(user):
+    """Sever any password set before the email was proven to belong to the owner.
+
+    Local sign-up does not verify the email and returns a session at once, so
+    someone can register a victim's address first. When the real owner later
+    signs in with a verified provider that account is linked to them; without
+    this step the squatter's password and tokens would keep working.
+    """
+    user.set_password(secrets.token_urlsafe(48))
+    user.token_version = (user.token_version or 1) + 1
+    UserPasswordResetToken.objects(user=user, is_used=False).update(
+        set__is_used=True, set__used_at=datetime.now(timezone.utc),
+    )
 
 
 def _username_base(value):
@@ -579,6 +596,7 @@ def social_login(*, provider, identity, requested_username=''):
             raise SocialTokenError('Email này đang thuộc một loại tài khoản khác trong EduTutor.')
         if user.oauth_uid and (user.oauth_provider != provider or user.oauth_uid != uid):
             raise SocialTokenError('Email này đã liên kết với tài khoản mạng xã hội khác.')
+        _adopt_unverified_local_login(user)
         user.oauth_provider = provider
         user.oauth_uid = uid
         if not user.display_name and identity.get('name'):
