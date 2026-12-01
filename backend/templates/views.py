@@ -136,8 +136,17 @@ def _admin_login_keys(request, email):
     ]
 
 
+# The IP bucket is looser: behind a shared proxy many people can share an
+# address, so it must never lock everyone out after a handful of failures.
+ADMIN_LOGIN_MAX_FAILURES_PER_IP = 30
+
+
 def _admin_login_locked(keys):
-    return any((cache.get(key) or 0) >= ADMIN_LOGIN_MAX_FAILURES for key in keys)
+    email_key, ip_key = keys
+    return (
+        (cache.get(email_key) or 0) >= ADMIN_LOGIN_MAX_FAILURES
+        or (cache.get(ip_key) or 0) >= ADMIN_LOGIN_MAX_FAILURES_PER_IP
+    )
 
 
 def _admin_login_record_failure(keys):
@@ -1485,7 +1494,11 @@ def _job_catalogue_values(request):
     return subject, province, ward
 
 
-def _optional_nonnegative_int(raw, label):
+MAX_HOURLY_RATE = 100_000_000
+MAX_BUDGET = 1_000_000_000
+
+
+def _optional_nonnegative_int(raw, label, maximum=MAX_BUDGET):
     raw = raw.strip()
     if not raw:
         return None
@@ -1495,6 +1508,8 @@ def _optional_nonnegative_int(raw, label):
         raise ValueError(f'{label} phải là số nguyên.') from exc
     if value < 0:
         raise ValueError(f'{label} không được âm.')
+    if value > maximum:
+        raise ValueError(f'{label} không được vượt quá {maximum:,}'.replace(',', '.') + ' VNĐ.')
     return value
 
 
@@ -1759,8 +1774,8 @@ def _tutor_form_values(request, tutor=None):
     ward = Ward.objects(id=ward_id, province=province).first() if province else None
     if ward is None:
         raise ValueError('Xã/phường/đặc khu không thuộc tỉnh/thành phố đã chọn.')
-    minimum = _optional_nonnegative_int(request.POST.get('hourly_rate_min', ''), 'Học phí tối thiểu')
-    maximum = _optional_nonnegative_int(request.POST.get('hourly_rate_max', ''), 'Học phí tối đa')
+    minimum = _optional_nonnegative_int(request.POST.get('hourly_rate_min', ''), 'Học phí tối thiểu', MAX_HOURLY_RATE)
+    maximum = _optional_nonnegative_int(request.POST.get('hourly_rate_max', ''), 'Học phí tối đa', MAX_HOURLY_RATE)
     if minimum is not None and maximum is not None and minimum > maximum:
         raise ValueError('Học phí tối thiểu không được lớn hơn học phí tối đa.')
     availability_slots = []
@@ -1785,7 +1800,7 @@ def _tutor_form_values(request, tutor=None):
         'province': province, 'ward': ward,
         'availability_slots': availability_slots,
         'subject_level': request.POST.get('subject_level', '').strip() or None,
-        'subject_price': _optional_nonnegative_int(request.POST.get('subject_price', ''), 'Học phí môn dạy'),
+        'subject_price': _optional_nonnegative_int(request.POST.get('subject_price', ''), 'Học phí môn dạy', MAX_HOURLY_RATE),
         'avatar_upload': request.FILES.get('avatar'),
     }
 
