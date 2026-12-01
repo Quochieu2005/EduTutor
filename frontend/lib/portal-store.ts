@@ -161,39 +161,19 @@ export function isApprovedTutor(userId?: string | null): boolean {
   return getTutorApplicationForUser(userId)?.status === "approved";
 }
 
+/** Tutors' own numbers are private and not exposed by the public API; the platform hotline is shown instead. */
+export const EDUTUTOR_HOTLINE = "0931 44 9696";
+
 export function getTutorPhone(tutorId: string): string {
-  const contacts: Record<string, string> = {
-    "tut-1": "0912 345 678",
-    "tut-2": "0988 654 321",
-    "tut-3": "0905 226 118",
-    "tut-4": "0939 440 225",
-    "tut-5": "0977 112 882",
-    "tut-6": "0968 210 456",
-    "tut-7": "0902 771 339",
-    "tut-8": "0938 662 190",
-    "tut-9": "0918 773 204",
-    "tut-10": "0945 218 670",
-    "tut-11": "0973 405 821",
-  };
-  return contacts[tutorId] ?? "0988 654 321";
+  void tutorId;
+  return EDUTUTOR_HOTLINE;
 }
 
 export function getTutorPhoneForClass(classItem: {
   tutorId?: string;
   tutorName?: string;
 }): string {
-  if (classItem.tutorId) {
-    return getTutorPhone(classItem.tutorId);
-  }
-  const name = classItem.tutorName?.toLowerCase() || "";
-  if (name.includes("bình") || name.includes("binh")) return getTutorPhone("tut-2");
-  if (name.includes("an")) return getTutorPhone("tut-1");
-  if (name.includes("long")) return getTutorPhone("tut-3");
-  if (name.includes("linh")) return getTutorPhone("tut-4");
-  if (name.includes("tuấn") || name.includes("tuan")) return getTutorPhone("tut-5");
-  if (name.includes("hạnh") || name.includes("hanh")) return getTutorPhone("tut-6");
-  if (name.includes("thịnh") || name.includes("bích")) return getTutorPhone("tut-7");
-  return getTutorPhone("tut-2");
+  return getTutorPhone(classItem.tutorId ?? "");
 }
 
 export function hasUserEnrolledInClass(

@@ -43,12 +43,12 @@ function FileField({
         id={id}
         type="file"
         required={required}
-        accept=".pdf,.doc,.docx"
+        accept=".pdf,.docx,.jpg,.jpeg,.png,.webp"
         onChange={handleChange}
         className="block w-full cursor-pointer rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 py-3 text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-blue-600 file:px-3 file:py-2 file:text-xs file:font-bold file:text-white hover:border-blue-400"
       />
       <p className="mt-1 text-xs text-slate-500">
-        {file ? file.name : "PDF, DOC hoặc DOCX · tối đa 10MB"}
+        {file ? file.name : "PDF, DOCX, JPG, PNG hoặc WEBP · tối đa 5MB"}
       </p>
     </div>
   );
@@ -111,8 +111,8 @@ export default function RecruitmentJobDetailClient({ slug }: { slug: string }) {
       return;
     }
     const files = [cvFile, idCardFile, educationFile].filter(Boolean) as File[];
-    if (files.some((file) => file.size > 10 * 1024 * 1024)) {
-      setSubmitError("Mỗi tệp tải lên phải có dung lượng không quá 10MB.");
+    if (files.some((file) => file.size > 5 * 1024 * 1024)) {
+      setSubmitError("Mỗi tệp tải lên phải có dung lượng không quá 5MB.");
       return;
     }
     setIsSubmitting(true);

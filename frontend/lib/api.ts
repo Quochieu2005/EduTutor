@@ -281,8 +281,11 @@ api.interceptors.response.use(
         saveAuthSession(next);
         sessionExpiredToastShown = false;
         return next.access as string;
-      } catch {
-        clearAuthSession();
+      } catch (refreshError) {
+        // Only a refusal means the session is really over. A timeout, network
+        // error or 5xx (e.g. the API waking up) must keep the user signed in.
+        const refusal = axios.isAxiosError(refreshError) ? refreshError.response?.status : undefined;
+        if (refusal === 400 || refusal === 401 || refusal === 403) clearAuthSession();
         return null;
       } finally {
         refreshPromise = null;

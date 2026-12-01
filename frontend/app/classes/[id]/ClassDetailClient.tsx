@@ -100,13 +100,15 @@ export function ClassDetailClient({ initialClass }: ClassDetailClientProps) {
         setIsPhoneVisible(true);
         setIsContactModalOpen(true);
         window.history.replaceState({}, "", window.location.pathname);
-      } else if (action === "enroll") {
+      } else if (action === "enroll" && classItem.tutorName) {
+        // The enrolment form only stores data in this browser; it is offered
+        // for classes that have an assigned tutor, never from a crafted URL.
         setIsEnrollModalOpen(true);
         window.history.replaceState({}, "", window.location.pathname);
       }
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [isSignedIn]);
+  }, [isSignedIn, classItem.tutorName]);
 
   useEffect(() => {
     if (actorType !== "tutor") {
@@ -701,7 +703,7 @@ export function ClassDetailClient({ initialClass }: ClassDetailClientProps) {
                       </svg>
                     </div>
                     <div>
-                      <span className="text-gray-500 block text-[11px]">Số điện thoại gia sư:</span>
+                      <span className="text-gray-500 block text-[11px]">Hotline EduTutor:</span>
                       <a href={`tel:${tutorPhone.replace(/\s+/g, "")}`} className="font-extrabold text-sm sm:text-base text-purple-800 hover:underline">
                         {tutorPhone}
                       </a>
@@ -838,7 +840,7 @@ export function ClassDetailClient({ initialClass }: ClassDetailClientProps) {
                 </div>
 
                 <div className="p-4 rounded-xl bg-gray-50 border border-gray-200 text-center space-y-2">
-                  <span className="text-xs text-gray-500 block">Số điện thoại liên hệ trực tiếp:</span>
+                  <span className="text-xs text-gray-500 block">Hotline EduTutor:</span>
                   <div className="text-2xl font-extrabold text-blue-700 tracking-wide font-mono">
                     {tutorPhone}
                   </div>
