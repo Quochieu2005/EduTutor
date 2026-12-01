@@ -39,6 +39,9 @@ export function toTutorPresentation(tutor: PublicTutor): Tutor {
     institution: tutor.institution ?? undefined,
     major: tutor.major ?? (subjects.join(", ") || undefined),
     teachingSubjects: subjects,
+    subjectPrices: tutor.subjects
+      .filter((subject): subject is typeof subject & { price_per_hour: number } => typeof subject.price_per_hour === "number" && subject.price_per_hour > 0)
+      .map((subject) => ({ name: subject.name, level: subject.level ?? undefined, price: subject.price_per_hour })),
     birthYear: tutor.birth_year ?? undefined,
     gender: tutor.gender === "male" || tutor.gender === "female" ? tutor.gender : undefined,
     hometown: tutor.hometown ?? undefined,

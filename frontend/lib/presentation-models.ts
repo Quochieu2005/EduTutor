@@ -116,6 +116,8 @@ export interface Tutor {
   degreeLevel?: string;
   achievements?: string[];
   teachingSubjects?: string[];
+  /** Per-subject hourly fee set by the tutor (VNĐ/giờ); only subjects that have a price. */
+  subjectPrices?: Array<{ name: string; level?: string; price: number }>;
   teachingAreas?: string[];
   availability?: Record<number, DayPeriod[]>;
   location: string;
