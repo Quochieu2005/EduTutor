@@ -9,7 +9,7 @@ from mongoengine import ValidationError
 
 from core.admin_audit import record_admin_activity
 from core.admin_query_stats import reference_counts
-from core.documents import Invoice, Payment, PaymentItem
+from core.documents import Invoice, Payment, PaymentItem, Transaction
 from lessons.documents import Lesson
 
 
@@ -140,10 +140,18 @@ def payment_generate(request):
                 billing_month=period, commission_rate=rate,
                 commission_amount=commission, tutor_payout_amount=total - commission,
             ).save()
+            lesson_ids = [lesson.id for lesson in group_lessons]
             PaymentItem.objects.insert([
                 PaymentItem(payment=payment, lesson=lesson, amount=lesson.price)
                 for lesson in group_lessons
             ], load_bulk=False)
+            # Two simultaneous requests can both pass the pre-check above.
+            # If any of these lessons is also billed by another payment, back
+            # out this one; the admin can safely run the action again.
+            if PaymentItem.objects(lesson__in=lesson_ids, payment__ne=payment).first() is not None:
+                PaymentItem.objects(payment=payment).delete()
+                payment.delete()
+                continue
             Invoice(
                 invoice_no=_payment_code(payment), payment=payment,
                 student=first.student, tutor=first.tutor, payer_type='student',
@@ -154,6 +162,9 @@ def payment_generate(request):
     except (ValueError, ValidationError) as exc:
         messages.error(request, str(exc) or 'Không thể lập hóa đơn học phí.')
     else:
+        if not created:
+            messages.warning(request, 'Các buổi học này vừa được lập hóa đơn bởi một thao tác khác. Vui lòng tải lại trang.')
+            return redirect('management-page', module='payments')
         for payment in created:
             record_admin_activity(request, 'create', payment)
         messages.success(request, f'Đã lập {len(created)} hóa đơn học phí cho kỳ {period}.')
@@ -169,13 +180,26 @@ def payment_mark_paid(request, payment_id):
     elif payment.status != 'pending':
         messages.error(request, 'Hóa đơn này không còn ở trạng thái chờ thanh toán.')
     else:
-        payment.status = 'paid'
-        payment.paid_at = datetime.now(timezone.utc)
-        payment.save()
-        for item in _payment_items(payment):
+        now = datetime.now(timezone.utc)
+        # Atomic claim: only one caller can move a pending payment to paid, and
+        # never while an automatic bank receipt is being reconciled.
+        claimed = Payment.objects(
+            id=payment.id, status='pending', reconciliation_receipt_id=None,
+        ).modify(new=True, set__status='paid', set__paid_at=now)
+        if claimed is None:
+            messages.error(request, 'Hóa đơn đang được đối soát tự động hoặc đã được xử lý. Vui lòng tải lại trang.')
+            return redirect('management-page', module='payments')
+        # Keep the documented rule: a paid payment has a successful transaction.
+        Transaction(
+            payment=claimed, method='bank_transfer', amount=claimed.total_amount,
+            status='success', received_at=now,
+            payment_reference=_payment_code(claimed),
+            raw_response={'source': 'admin_manual_confirmation'},
+        ).save()
+        for item in _payment_items(claimed):
             item.lesson.payment_status = 'paid'
             item.lesson.save()
-        record_admin_activity(request, 'mark_paid', payment)
+        record_admin_activity(request, 'mark_paid', claimed)
         messages.success(request, 'Đã xác nhận học viên thanh toán học phí.')
     return redirect('management-page', module='payments')
 
@@ -191,9 +215,13 @@ def payment_mark_tutor_paid(request, payment_id):
     elif payment.tutor_payout_status == 'paid':
         messages.error(request, 'Khoản chi trả này đã được xác nhận.')
     else:
-        payment.tutor_payout_status = 'paid'
-        payment.tutor_paid_at = datetime.now(timezone.utc)
-        payment.save()
+        updated = Payment.objects(id=payment.id, status='paid', tutor_payout_status='pending').update(
+            set__tutor_payout_status='paid', set__tutor_paid_at=datetime.now(timezone.utc),
+        )
+        if not updated:
+            messages.error(request, 'Khoản chi trả này đã được xác nhận.')
+            return redirect('management-page', module='payments')
+        payment.reload()
         record_admin_activity(request, 'mark_tutor_paid', payment)
         messages.success(request, 'Đã xác nhận chi trả cho gia sư.')
     return redirect('management-page', module='payments')
