@@ -559,15 +559,22 @@ def update_learning_request(user, request_record, next_status):
     if next_status in ('completed', 'no_show'):
         if not owns_tutor or request_record.status != 'accepted':
             raise LessonWorkflowError('Chỉ gia sư được cập nhật kết quả của buổi học đã thống nhất.')
-        lesson = _lesson_for_request(request_record)
-        if lesson is None:
-            raise LessonWorkflowError('Không tìm thấy buổi học đã được tạo từ đề xuất này.')
-        lesson.status = next_status
-        lesson.save()
-        request_record.status = next_status
-        request_record.save()
-        _invalidate_admin_request_notifications()
-        _notify_schedule_event(request_record, actor_type=actor_type, event='attendance')
+        pending = list(
+            Lesson.objects(request=request_record, status='scheduled').order_by('session_date', 'start_time'),
+        )
+        if not pending:
+            if _lesson_for_request(request_record) is None:
+                raise LessonWorkflowError('Không tìm thấy buổi học đã được tạo từ đề xuất này.')
+            raise LessonWorkflowError('Mọi buổi học của yêu cầu này đã được cập nhật.')
+        # Same rules as the attendance endpoint: the tutor in charge, a session
+        # that is still scheduled and whose start time has already passed.
+        # Without them a tutor could mark a future lesson "completed", which is
+        # what tuition invoices are built from.
+        update_lesson_attendance(user, pending[0], next_status)
+        if Lesson.objects(request=request_record, status='scheduled').first() is None:
+            request_record.status = next_status
+            request_record.save()
+            _invalidate_admin_request_notifications()
         return request_record
 
     raise LessonWorkflowError('Trạng thái không hợp lệ.')
