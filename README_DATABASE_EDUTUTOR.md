@@ -4,7 +4,7 @@ EduTutor stores business data in **MongoDB** through MongoEngine. SQLite remains
 enabled only for Django's own administration, sessions and migrations; it is not
 the source of truth for application data.
 
-The schema has 26 MongoDB collections. MongoEngine creates a collection and its
+The schema currently has 36 MongoDB collections (the 26 core ones below plus `wards`, `tutor_availability`, `tutor_questions`, `tutor_subject_change_requests`, `complaints`, `system_notifications`, `notification_deliveries`, `admin_notifications`, `users` and `user_password_reset_tokens`). MongoEngine creates a collection and its
 indexes when the corresponding document is first saved. References below are
 MongoEngine `ReferenceField`s (the MongoDB equivalent of a foreign-key link).
 
@@ -18,6 +18,7 @@ MongoEngine `ReferenceField`s (the MongoDB equivalent of a foreign-key link).
 | Learning | `learning_requests`, `lessons`, `reviews`, `messages` | Requests, sessions, ratings and conversation. |
 | Payments | `payments`, `payment_items`, `transactions`, `invoices` | Amount due, covered lessons, attempts and invoice. |
 | Content | `blog_categories`, `blog_posts`, `contacts`, `banners` | CMS and marketing data. |
+| Admin & feedback | `complaints`, `system_notifications`, `notification_deliveries`, `admin_notifications`, `tutor_questions` | Disputes, broadcasts, inbox deliveries and public Q&A. |
 | Recruitment | `tutor_applications`, `job_postings`, `job_applications` | Tutor onboarding and parent/admin job posts. |
 | Security/audit | `tokens`, `logs` | Tokens and append-only business audit records. |
 

@@ -9,6 +9,7 @@ from django.contrib import messages
 from django.http import JsonResponse
 from django.shortcuts import redirect
 from mongoengine import ValidationError
+from mongoengine.queryset.visitor import Q
 
 from accounts.documents import Student
 from core.admin_audit import record_admin_activity
@@ -251,7 +252,9 @@ def _assert_no_schedule_conflict(*, lesson, tutor, student, session_date, start_
     """Prevent one tutor or learner from having overlapping scheduled lessons."""
     proposed_start = datetime.strptime(start_time, '%H:%M').time()
     proposed_end = datetime.strptime(end_time, '%H:%M').time()
-    for scheduled in Lesson.objects(session_date=session_date, status='scheduled').select_related():
+    for scheduled in Lesson.objects(
+        Q(tutor=tutor) | Q(student=student), session_date=session_date, status='scheduled',
+    ).select_related():
         if lesson is not None and scheduled.id == lesson.id:
             continue
         try:

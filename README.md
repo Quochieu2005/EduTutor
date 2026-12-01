@@ -38,13 +38,16 @@ EduTutor/
 │   ├── requirements.txt          # Dependencies Python
 │   ├── .env                      # Biến môi trường local, không commit
 │   ├── config/
-│   │   ├── settings.py           # Cấu hình Django và kết nối MongoDB
+│   │   ├── settings/             # base.py (dùng chung), dev.py, prod.py
 │   │   ├── urls.py               # Khai báo URL backend
 │   │   ├── asgi.py               # Điểm vào ASGI
 │   │   └── wsgi.py               # Điểm vào WSGI/Render
 │   ├── accounts/                 # User document và xác thực
-│   ├── tutors/                   # Model và API hồ sơ gia sư
-│   └── lessons/                  # Model và API buổi học
+│   ├── tutors/                   # Document hồ sơ gia sư, môn dạy, tuyển dụng
+│   ├── lessons/                  # Document yêu cầu học, buổi học, đánh giá
+│   ├── core/                     # Document dùng chung và nghiệp vụ trang quản trị
+│   ├── api/v1/                   # REST API theo domain
+│   └── templates/                # Giao diện quản trị Django
 └── frontend/                    # Next.js frontend
 	├── app/
 	│   ├── layout.tsx            # Layout dùng chung
@@ -72,7 +75,7 @@ Khu vực dành cho yêu cầu học, lịch học và thông tin buổi học.
 
 ### `config`
 
-`settings.py` đọc `MONGO_URI` và `MONGO_DB_NAME` từ `backend/.env`, sau đó mở kết nối MongoDB bằng MongoEngine. Django ORM hiện vẫn dùng SQLite cho các thành phần nội bộ như admin, session và migration.
+`config/settings/base.py` đọc `MONGODB_URI` (ưu tiên) hoặc `MONGO_URI` và `MONGO_DB_NAME` từ `backend/.env`, sau đó mở kết nối MongoDB bằng MongoEngine. Django ORM hiện vẫn dùng SQLite cho các thành phần nội bộ như admin, session và migration.
 
 MongoEngine tạo collection khi bản ghi đầu tiên được lưu, vì vậy các document MongoDB không cần chạy `makemigrations` hoặc `migrate`.
 
@@ -177,7 +180,7 @@ Frontend chạy tại `http://localhost:3000`, backend API tại `http://localho
 
 🚧 **Đang phát triển** — hiện tại dự án đang xây dựng các chức năng cốt lõi như xác thực người dùng, quản lý hồ sơ gia sư và hệ thống đặt lịch học.
 
-Hiện tại backend đã có cấu hình kết nối MongoDB và document `User`. File `backend/config/urls.py` mới đăng ký đường dẫn Django Admin; các endpoint REST của `accounts`, `tutors` và `lessons` sẽ được nối thêm trong các bước phát triển tiếp theo.
+Backend đã có đầy đủ document MongoDB, REST API tại `/api/v1/` (tài khoản, gia sư, buổi học, đánh giá, thông báo, tuyển dụng...) và giao diện quản trị tại `/admin/`. Tài liệu API (Swagger) do drf-spectacular sinh tự động. Phần thanh toán chưa được đưa vào vận hành.
 
 ---
 

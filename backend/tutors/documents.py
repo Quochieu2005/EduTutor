@@ -112,7 +112,7 @@ class Tutor(TimestampedDocument):
     status = StringField(required=True, choices=STATUS_CHOICES, default=STATUS_ACTIVE)
     rating_avg = DecimalField(precision=2, default=0, min_value=0, max_value=5)
     rating_count = IntField(default=0, min_value=0)
-    oauth_provider = StringField(choices=('local', 'google', 'facebook'), null=True)
+    oauth_provider = StringField(choices=('local', 'google', 'facebook', 'clerk'), null=True)
     oauth_uid = StringField(max_length=255, null=True)
     # Admin-issued credentials require a password change after the first login.
     # The temporary password remains valid until the tutor explicitly changes it.

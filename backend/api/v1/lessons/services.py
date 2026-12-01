@@ -6,6 +6,7 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from django.core.cache import cache
+from mongoengine.queryset.visitor import Q
 
 from accounts.documents import Parent, Student, User
 from api.v1.accounts.services import SocialTokenError, ensure_student_profile
@@ -460,6 +461,7 @@ def _assert_slot_available_values(request_record, session_date, start_time, end_
     start = datetime.strptime(start_time, '%H:%M').time()
     end = datetime.strptime(end_time, '%H:%M').time()
     for lesson in Lesson.objects(
+        Q(student=request_record.student) | Q(tutor=request_record.tutor),
         session_date=session_date,
         status='scheduled',
     ).select_related():

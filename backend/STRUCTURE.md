@@ -38,12 +38,16 @@ backend/
 │   ├── exception_handlers.py # Chuẩn hóa lỗi REST API
 │   └── v1/
 │       ├── urls.py           # Route API v1 theo domain
-│       ├── accounts/         # urls.py, serializers.py, views.py, services.py
-│       ├── lessons/          # urls.py, serializers.py, views.py, services.py
-│       └── tutors/           # urls.py, serializers.py, views.py, services.py
+│       ├── content.py        # Banner, blog và liên hệ công khai
+│       ├── accounts/ lessons/ tutors/ payments/ invoices/ feedback/
+│       ├── notifications/ subjects/ geography/   # mỗi domain: urls, serializers, views, services
+│       └── validation.py     # Chặn toán tử Mongo trong query string
+│   └── throttles.py          # Giới hạn tốc độ theo email/tài khoản (không phụ thuộc IP)
 ├── core/
 │   ├── documents.py          # BaseDocument dùng chung
 │   ├── permissions.py        # Permission dùng chung
+│   ├── admin_*.py            # Nghiệp vụ trang quản trị (thanh toán, lịch, gia sư, thông báo...)
+│   ├── account_lifecycle.py  # Xóa tài khoản kèm dữ liệu liên quan
 │   ├── exceptions.py         # Domain exception dùng chung
 │   └── pagination.py         # Phân trang API dùng chung
 └── templates/
@@ -61,7 +65,8 @@ backend/
 - `api/v1/<domain>/serializers.py`: kiểm tra và chuyển đổi dữ liệu request/response.
 - `api/v1/<domain>/views.py`: nhận HTTP request, gọi service và trả HTTP response.
 - `api/v1/<domain>/services.py`: business logic và truy vấn document; tránh đặt logic này trong view.
-- `api/v1/<domain>/urls.py`: endpoint của riêng domain đó. Hiện các file này là khung rỗng, sẵn sàng thêm endpoint.
+- `api/v1/<domain>/urls.py`: endpoint của riêng domain đó.
+- `accounts/admin_access.py`: decorator `require_admin_permission` cho thao tác nhạy cảm của Admin thường (Super Admin luôn được qua).
 - `core/`: chỉ chứa phần tái sử dụng giữa các domain, không đặt logic đặc thù tài khoản/bài học/gia sư ở đây.
 - `config/settings/base.py`: mọi cấu hình dùng chung và biến môi trường. `dev.py`/`prod.py` chỉ ghi đè khác biệt môi trường.
 

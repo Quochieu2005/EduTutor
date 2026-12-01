@@ -4191,6 +4191,13 @@ def sign_out(request):
                 record_admin_activity(request, 'logout', admin)
             except Exception:
                 logger.exception('Could not record admin logout activity.')
+            # Session cookies are signed and stateless: deleting the browser
+            # cookie does not stop a copied one from working. Bumping the
+            # version invalidates every session and API token of this admin.
+            try:
+                Admin.objects(id=admin.id).update_one(inc__session_version=1)
+            except (ConnectionFailure, PyMongoError):
+                logger.exception('Could not revoke admin sessions on logout: admin_id=%s', admin.id)
 
         request.session.flush()
     return redirect('login')
