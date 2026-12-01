@@ -9,6 +9,7 @@ from django.urls import reverse
 from mongoengine import ValidationError
 
 from accounts.documents import Admin, Student
+from accounts.email_registry import assert_email_available
 from core.admin_audit import record_admin_activity
 from core.account_lifecycle import delete_student_cascade
 
@@ -115,6 +116,12 @@ def student_edit(request, slug):
     duplicate = Student.objects(email=email, slug__ne=slug).first() if email else None
     if duplicate is not None:
         return _student_redirect(request, 'Email này đã thuộc về một học viên khác.', error=True)
+    if email and email != (student.email or '').strip().lower():
+        # A new email must not collide with a tutor/admin/parent/user login.
+        try:
+            assert_email_available(email)
+        except ValueError as exc:
+            return _student_redirect(request, str(exc), error=True)
 
     student.name = name
     student.email = email

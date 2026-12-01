@@ -116,6 +116,16 @@ def reviews_complaints_page_config():
     }
 
 
+def recalculate_tutor_rating(tutor):
+    """Keep Tutor.rating_avg/count equal to the visible reviews."""
+    if tutor is None:
+        return
+    ratings = list(Review.objects(tutor=tutor, status='visible').scalar('rating'))
+    tutor.rating_count = len(ratings)
+    tutor.rating_avg = sum(ratings) / len(ratings) if ratings else 0
+    tutor.save()
+
+
 def _record_from_key(record_key):
     try:
         kind, raw_id = record_key.split('-', 1)
@@ -192,6 +202,8 @@ def review_complaint_update(request, record_key):
             record.status = status
             record.admin_reply = response or record.admin_reply
             record.moderated_at = datetime.now(timezone.utc)
+            record.save()
+            recalculate_tutor_rating(record.tutor)
         elif kind == 'question':
             record.status = status
             if response:

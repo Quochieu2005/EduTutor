@@ -13,6 +13,7 @@ from mongoengine import ValidationError
 from accounts.documents import Student
 from core.admin_audit import record_admin_activity
 from core.admin_subjects import subject_is_active
+from core.documents import PaymentItem
 from lessons.documents import Lesson
 from tutors.documents import Province, Subject, Tutor, TutorSubject, Ward
 
@@ -310,6 +311,12 @@ def _lesson_values(request, lesson=None, session_date=None, mode_override=None):
         meeting_url = None
 
     price = _optional_price(request.POST.get('price', ''))
+    # Once a lesson belongs to an invoice, its price and payment state are
+    # owned by the payment workflow; editing them here would desync the books.
+    if lesson is not None and PaymentItem.objects(lesson=lesson).first() is not None:
+        if price != lesson.price:
+            raise ValueError('Buổi học đã nằm trong hóa đơn nên không thể đổi học phí.')
+        payment_status = lesson.payment_status
     if payment_status == 'paid' and price is None:
         raise ValueError('Cần nhập học phí trước khi đánh dấu đã thanh toán.')
     if status == 'scheduled':
