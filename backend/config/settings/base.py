@@ -37,7 +37,7 @@ MONGO_URI = (
     or 'mongodb://localhost:27017'
 )
 MONGO_DB_NAME = _configured_value('MONGO_DB_NAME', 'edututor')
-connect(
+_mongo_connection = dict(
     db=MONGO_DB_NAME,
     host=MONGO_URI,
     serverSelectionTimeoutMS=5000,
@@ -50,6 +50,13 @@ connect(
     minPoolSize=int(os.getenv('MONGO_MIN_POOL_SIZE', '1')),
     waitQueueTimeoutMS=int(os.getenv('MONGO_WAIT_QUEUE_TIMEOUT_MS', '5000')),
 )
+if os.getenv('MONGO_MOCK') == '1':
+    # In-memory MongoDB for the automated tests (see requirements-dev.txt).
+    import mongomock
+
+    connect(db=MONGO_DB_NAME, mongo_client_class=mongomock.MongoClient)
+else:
+    connect(**_mongo_connection)
 
 # Admin accounts must authenticate again after one hour by default.
 ADMIN_SESSION_MAX_AGE = int(os.getenv('ADMIN_SESSION_MAX_AGE', '3600'))
@@ -203,6 +210,8 @@ CORS_ALLOW_CREDENTIALS = False
 PASSWORD_RESET_TOKEN_TTL_SECONDS = 300
 PASSWORD_RESET_RESEND_SECONDS = 60
 PASSWORD_RESET_EMAILS_PER_HOUR = 3
+# Tests (and debugging) can run background work inline.
+BACKGROUND_TASKS_SYNC = os.getenv('BACKGROUND_TASKS_SYNC', '') == '1'
 EMAIL_VERIFICATION_TOKEN_TTL_SECONDS = 24 * 3600
 EMAIL_VERIFICATION_RESEND_SECONDS = 60
 EMAIL_VERIFICATION_EMAILS_PER_HOUR = 5

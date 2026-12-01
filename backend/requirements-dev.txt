@@ -1,0 +1,3 @@
+-r requirements.txt
+# In-memory MongoDB used by `python manage.py test` (never touches Atlas).
+mongomock==4.3.0

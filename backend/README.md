@@ -137,4 +137,30 @@ MongoEngine tự tạo collection khi bản ghi đầu tiên được lưu. Khô
 
 ## Trạng thái API
 
-Hiện tại `config/urls.py` mới đăng ký Django Admin tại `/admin/`. Các endpoint REST của `accounts`, `tutors` và `lessons` sẽ được phát triển và nối vào sau.
+REST API nằm tại `/api/v1/` (tài liệu Swagger do drf-spectacular sinh tự động), giao diện quản trị tại `/admin/`.
+
+## Kiểm thử tự động
+
+```bash
+pip install -r requirements-dev.txt
+python manage.py test
+```
+
+`manage.py test` luôn dùng MongoDB giả trong bộ nhớ (`mongomock`) và bỏ qua `MONGODB_URI` trong `.env`, nên không bao giờ chạm vào database thật. Mỗi test bắt đầu từ database rỗng. Thư mục `tests/` gồm: `test_auth.py` (đăng ký, xác minh email, liên kết mạng xã hội), `test_api.py` (giới hạn tốc độ, giá, token), `test_admin.py` (đăng nhập admin, phân quyền, đặt lại mật khẩu, an toàn dữ liệu), `test_ops.py` (lệnh quản trị, proxy).
+
+## Phân quyền Admin
+
+Super Admin có mọi quyền. Admin thường chỉ làm được những thao tác ghi mà họ được cấp quyền (danh sách trong `accounts/admin_access.py`: `students.manage`, `tutors.manage`, `tutors.credentials`, `subjects.manage`, `blog.manage`, `slides.manage`, `notifications.manage`, `schedules.manage`, `requests.manage`, `recruitment.manage`, `feedback.manage`, `payments.manage`, `users.delete`). Super Admin cấp quyền ở trang Quản lý Admin. Tài khoản admin cũ chưa từng có danh sách quyền (`permissions` rỗng/không tồn tại trong DB) vẫn được toàn quyền cho tới khi được cấp danh sách.
+
+Cấp quyền hàng loạt (chạy thử trước, thêm `--apply` để ghi):
+
+```bash
+python manage.py grant_admin_permissions --email staff@example.com --permissions tutors.manage,blog.manage
+python manage.py grant_admin_permissions --permissions all --apply
+```
+
+## Lệnh vận hành
+
+- `python manage.py ensure_mongo_indexes` tạo đủ collection và index (Render chạy lệnh này khi build).
+- `python manage.py purge_unverified_users --days 7 [--apply]` xóa tài khoản đăng ký nhưng không xác minh email.
+- Biến `TRUSTED_PROXY_COUNT`: số proxy tin cậy trước Django; xem `/admin/diagnostics/client-ip/` (Super Admin) để chọn giá trị.

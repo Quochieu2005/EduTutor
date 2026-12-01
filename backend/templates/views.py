@@ -27,6 +27,8 @@ from mongoengine import NotUniqueError, ValidationError
 from mongoengine.connection import ConnectionFailure
 from pymongo.errors import PyMongoError
 
+from accounts.admin_access import ADMIN_PERMISSIONS
+from core.background import run_in_background
 from accounts.documents import Admin, AuthToken, Parent, Student, User, UserPasswordResetToken
 from accounts.email_registry import assert_email_available
 from accounts.cloudinary_media import (
@@ -2581,6 +2583,7 @@ def management_page(request, module):
         page['can_delete'] = is_super_admin
         page['can_toggle_status'] = is_super_admin
         page['create_url'] = reverse('administrator-create')
+        page['permission_keys'] = list(ADMIN_PERMISSIONS)
         page['manager_options'] = [
             {'slug': admin.slug, 'name': admin.name}
             for admin in Admin.objects(role=Admin.ROLE_SUPER_ADMIN)
@@ -2628,7 +2631,7 @@ def management_page(request, module):
                 'managed_by_slug': admin.managed_by.slug if admin.managed_by else '',
                 'status_code': str(admin.status),
                 'is_current': admin.id == request.admin_account.id,
-                'can_edit': admin.id == request.admin_account.id,
+                'can_edit': is_super_admin or admin.id == request.admin_account.id,
                 'can_delete': is_super_admin and admin.id != request.admin_account.id,
             })
         elif module == 'tutor-jobs':
@@ -3170,6 +3173,17 @@ def _require_super_admin(request):
     )
 
 
+def _check_permission_keys(permissions):
+    """Reject typos: an unknown key would silently grant nothing."""
+    unknown = [item for item in permissions or [] if item not in ADMIN_PERMISSIONS]
+    if unknown:
+        raise ValueError(
+            'Quyền không hợp lệ: ' + ', '.join(unknown)
+            + '. Quyền hợp lệ: ' + ', '.join(ADMIN_PERMISSIONS) + '.'
+        )
+    return permissions
+
+
 def _admin_form_values(request):
     name = request.POST.get('name', '').strip()
     email = request.POST.get('email', '').strip().lower()
@@ -3232,6 +3246,7 @@ def administrator_create(request):
     password_confirmation = request.POST.get('password_confirmation', '')
     try:
         values = _admin_form_values(request)
+        _check_permission_keys(values['permissions'])
         assert_email_available(values['email'])
         if len(password) < 8:
             raise ValueError('Mật khẩu phải có ít nhất 8 ký tự.')
@@ -3268,7 +3283,24 @@ def administrator_edit(request, slug):
     if admin is None:
         return _admin_management_redirect(request, 'Không tìm thấy quản trị viên.', error=True)
     if admin.id != request.admin_account.id:
-        return _admin_management_redirect(request, 'Bạn chỉ có thể sửa tài khoản của chính mình.', error=True)
+        # Only a Super Admin may touch another account, and only its
+        # permissions (identity, role, status and password stay with the owner).
+        if not _require_super_admin(request):
+            return _admin_management_redirect(request, 'Bạn chỉ có thể sửa tài khoản của chính mình.', error=True)
+        if admin.role == Admin.ROLE_SUPER_ADMIN:
+            return _admin_management_redirect(request, 'Super Admin luôn có toàn quyền.', error=True)
+        try:
+            new_permissions = _check_permission_keys(_admin_form_values(request)['permissions'])
+        except ValueError as exc:
+            return _admin_management_redirect(request, str(exc), error=True)
+        if new_permissions != admin.permissions:
+            admin.permissions = new_permissions
+            # Sessions and tokens carry no permission data, but a changed grant
+            # should take effect on the next sign-in everywhere.
+            admin.session_version += 1
+            admin.save()
+            record_admin_activity(request, 'update', admin)
+        return _admin_management_redirect(request, f'Đã cập nhật quyền của {admin.name}.')
 
     try:
         values = _admin_form_values(request)
@@ -4203,6 +4235,25 @@ def sign_out(request):
     return redirect('login')
 
 
+def _send_admin_otp_email(email, name, raw_token, token_id):
+    try:
+        send_mail(
+            subject='Mã OTP đặt lại mật khẩu EduTutor Admin',
+            message=(
+                f'Xin chào {name},\n\n'
+                f'Mã OTP đặt lại mật khẩu của bạn là: {raw_token}\n'
+                f'Mã chỉ có hiệu lực trong {ADMIN_RESET_OTP_TTL_MINUTES} phút.\n\n'
+                'Nếu bạn không yêu cầu đặt lại mật khẩu, hãy bỏ qua email này.'
+            ),
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[email],
+            fail_silently=False,
+        )
+    except Exception:
+        logger.exception('Could not send admin password reset OTP email.')
+        AuthToken.objects(id=token_id).delete()
+
+
 def request_password_reset(request):
     """Send a short-lived, one-time Admin reset OTP without leaking accounts."""
     if request.method != 'POST':
@@ -4227,10 +4278,17 @@ def request_password_reset(request):
     try:
         admin = Admin.objects(email=email, status=Admin.STATUS_ACTIVE).first()
         if admin is None:
-            return render(request, 'auth/forgot-password.html', {
-                'auth_success': generic_message,
-                'entered_email': email,
-            })
+            # Behave exactly like a real request (same redirect, same OTP page,
+            # same attempt limit) so the response never reveals which emails
+            # belong to an administrator.
+            for key in ('password_reset_token_id', 'password_reset_admin_id'):
+                request.session.pop(key, None)
+            request.session['password_reset_decoy_email'] = email
+            request.session['password_reset_decoy_expires'] = int(
+                (datetime.now(timezone.utc) + timedelta(minutes=ADMIN_RESET_OTP_TTL_MINUTES)).timestamp()
+            )
+            request.session['password_reset_decoy_attempts'] = 0
+            return redirect('otp')
 
         now = datetime.now(timezone.utc)
         AuthToken.objects(
@@ -4254,18 +4312,9 @@ def request_password_reset(request):
         else:
             raise RuntimeError('Không thể tạo mã OTP mới. Vui lòng thử lại.')
 
-        send_mail(
-            subject='Mã OTP đặt lại mật khẩu EduTutor Admin',
-            message=(
-                f'Xin chào {admin.name},\n\n'
-                f'Mã OTP đặt lại mật khẩu của bạn là: {raw_token}\n'
-                f'Mã chỉ có hiệu lực trong {ADMIN_RESET_OTP_TTL_MINUTES} phút.\n\n'
-                'Nếu bạn không yêu cầu đặt lại mật khẩu, hãy bỏ qua email này.'
-            ),
-            from_email=settings.DEFAULT_FROM_EMAIL,
-            recipient_list=[admin.email],
-            fail_silently=False,
-        )
+        # Sent in the background so the reply time does not depend on whether
+        # the address belongs to an administrator.
+        run_in_background(_send_admin_otp_email, admin.email, admin.name, raw_token, int(reset_token.id))
     except (ConnectionFailure, PyMongoError):
         logger.exception('MongoDB is unavailable during Admin password reset request.')
         return render(request, 'auth/forgot-password.html', {
@@ -4281,6 +4330,8 @@ def request_password_reset(request):
             'entered_email': email,
         }, status=503)
 
+    for key in ('password_reset_decoy_email', 'password_reset_decoy_expires', 'password_reset_decoy_attempts'):
+        request.session.pop(key, None)
     request.session['password_reset_token_id'] = int(reset_token.id)
     request.session['password_reset_admin_id'] = int(admin.id)
     return redirect('otp')
@@ -4291,7 +4342,29 @@ def forgot_password(request):
     return request_password_reset(request)
 
 
+def _otp_decoy(request):
+    """OTP page for an email that has no administrator (mirrors the real one)."""
+    session = request.session
+    context = {
+        'reset_email': session.get('password_reset_decoy_email', ''),
+        'otp_expires_at': int(session.get('password_reset_decoy_expires', 0)),
+    }
+    context['auth_success'] = f"Mã OTP đã được gửi tới {context['reset_email']}. Mã có hiệu lực 2 phút."
+    if request.method != 'POST':
+        return render(request, 'auth/otp.html', context)
+    context.pop('auth_success', None)
+    attempts = int(session.get('password_reset_decoy_attempts', 0)) + 1
+    session['password_reset_decoy_attempts'] = attempts
+    if attempts >= ADMIN_RESET_OTP_MAX_ATTEMPTS:
+        context['auth_error'] = 'Bạn đã nhập sai quá số lần cho phép. Vui lòng yêu cầu mã OTP mới.'
+        return render(request, 'auth/otp.html', context, status=429)
+    context['auth_error'] = f'Mã OTP không chính xác. Bạn còn {ADMIN_RESET_OTP_MAX_ATTEMPTS - attempts} lần thử.'
+    return render(request, 'auth/otp.html', context, status=400)
+
+
 def otp(request):
+    if request.session.get('password_reset_decoy_email') and not request.session.get('password_reset_token_id'):
+        return _otp_decoy(request)
     token_id = request.session.get('password_reset_token_id')
     admin_id = request.session.get('password_reset_admin_id')
     reset_token = AuthToken.objects(
