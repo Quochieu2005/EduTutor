@@ -15,6 +15,7 @@ from django.views.decorators.http import require_safe
 from mongoengine import Q
 
 from accounts.documents import Admin
+from accounts.session import client_ip
 from core.documents import AuditLog
 
 logger = logging.getLogger(__name__)
@@ -60,7 +61,7 @@ def record_admin_activity(request, action, target, *, actor=None):
         return
     try:
         try:
-            address = str(ip_address(request.META.get('REMOTE_ADDR', '')))
+            address = str(ip_address(client_ip(request)))
         except ValueError:
             address = None
         target_type = target._get_collection_name()

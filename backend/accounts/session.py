@@ -20,3 +20,19 @@ def clear_admin_session(session):
     session.pop('admin_id', None)
     session.pop('admin_session_version', None)
     session.pop('admin_logged_in_at', None)
+
+
+def client_ip(request):
+    """Return the caller's IP address.
+
+    Behind Render's proxy ``REMOTE_ADDR`` is the proxy itself. Render appends
+    the real peer to ``X-Forwarded-For``, so only the right-most entry is
+    trusted (earlier entries can be forged by the client). Outside production
+    the header is ignored.
+    """
+    if settings.DEBUG:
+        return request.META.get('REMOTE_ADDR', '')
+    forwarded = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    if forwarded:
+        return forwarded.split(',')[-1].strip()
+    return request.META.get('REMOTE_ADDR', '')
