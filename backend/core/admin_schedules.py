@@ -233,6 +233,8 @@ def _optional_price(raw_value):
         raise ValueError('Học phí phải là số nguyên không âm.') from exc
     if value < 0:
         raise ValueError('Học phí không được âm.')
+    if value > 100_000_000:
+        raise ValueError('Học phí không được vượt quá 100.000.000 VNĐ.')
     return value
 
 

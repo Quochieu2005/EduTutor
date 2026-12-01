@@ -5,6 +5,12 @@ from rest_framework import serializers
 from api.v1.validation import SafeQuerySerializer
 
 
+# Sanity caps (VND). Without them an absurd value is shown publicly, and one
+# above the 64-bit range makes MongoDB raise an error (HTTP 500).
+MAX_HOURLY_RATE = 100_000_000
+MAX_BUDGET = 1_000_000_000
+
+
 def validate_bcrypt_password(value):
     if len(value.encode('utf-8')) > 72:
         raise serializers.ValidationError('Mật khẩu không được vượt quá 72 byte.')
@@ -113,8 +119,8 @@ class TutorProfileUpdateSerializer(serializers.Serializer):
     major = serializers.CharField(max_length=250, required=False, allow_blank=True)
     institution = serializers.CharField(max_length=350, required=False, allow_blank=True)
     experience_years = serializers.IntegerField(min_value=0, required=False)
-    hourly_rate_min = serializers.IntegerField(min_value=0, required=False, allow_null=True)
-    hourly_rate_max = serializers.IntegerField(min_value=0, required=False, allow_null=True)
+    hourly_rate_min = serializers.IntegerField(min_value=0, max_value=MAX_HOURLY_RATE, required=False, allow_null=True)
+    hourly_rate_max = serializers.IntegerField(min_value=0, max_value=MAX_HOURLY_RATE, required=False, allow_null=True)
     teaching_mode = serializers.ChoiceField(choices=('online', 'offline', 'both'), required=False)
 
     def validate_name(self, value):
@@ -223,8 +229,8 @@ class TutorRequestCreateSerializer(serializers.Serializer):
     title = serializers.CharField(max_length=250)
     description = serializers.CharField(max_length=5000)
     grade = serializers.CharField(max_length=100, required=False, allow_blank=True)
-    budget_min = serializers.IntegerField(min_value=0, required=False, allow_null=True)
-    budget_max = serializers.IntegerField(min_value=0, required=False, allow_null=True)
+    budget_min = serializers.IntegerField(min_value=0, max_value=MAX_BUDGET, required=False, allow_null=True)
+    budget_max = serializers.IntegerField(min_value=0, max_value=MAX_BUDGET, required=False, allow_null=True)
     schedule_expect = serializers.CharField(max_length=500, required=False, allow_blank=True)
     teaching_mode = serializers.ChoiceField(
         choices=('online', 'offline', 'both'),
@@ -291,7 +297,7 @@ class TutorSubjectChangeRequestSerializer(serializers.Serializer):
     subject_id = serializers.IntegerField(min_value=1)
     action = serializers.ChoiceField(choices=('add', 'remove'))
     level = serializers.CharField(max_length=150, required=False, allow_blank=True)
-    price_per_hour = serializers.IntegerField(min_value=0, required=False, allow_null=True)
+    price_per_hour = serializers.IntegerField(min_value=0, max_value=MAX_HOURLY_RATE, required=False, allow_null=True)
     note = serializers.CharField(max_length=1000, required=False, allow_blank=True)
 
     def validate(self, attrs):
