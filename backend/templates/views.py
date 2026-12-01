@@ -34,7 +34,7 @@ from accounts.cloudinary_media import (
     upload_tutor_avatar,
 )
 from accounts.passwords import check_bcrypt_password
-from accounts.session import admin_session_is_valid, clear_admin_session
+from accounts.session import admin_session_is_valid, clear_admin_session, client_ip
 from core.documents import AuditLog, Banner, BlogCategory, BlogPost, Complaint, Contact, Payment, SystemNotification
 from core.admin_audit import activity_logs, record_admin_activity
 from core.admin_query_stats import reference_counts
@@ -116,7 +116,7 @@ def _admin_reset_otp_digest(raw_otp):
 
 
 def _admin_reset_rate_key(request, email):
-    address = request.META.get('REMOTE_ADDR', '')
+    address = client_ip(request)
     return 'admin-password-reset-rate:' + salted_hmac(
         'edututor.admin-password-reset-rate', f'{email}|{address}',
     ).hexdigest()
@@ -129,7 +129,7 @@ _ADMIN_DUMMY_HASH = '$2b$12$aPbQIwN/OjUqes3BN7ztSedWYYSGYjLqNBmmTX0WtqgncSZ4i7Xx
 
 
 def _admin_login_keys(request, email):
-    address = request.META.get('REMOTE_ADDR', '')
+    address = client_ip(request)
     return [
         'admin-login-fail:' + salted_hmac('edututor.admin-login', f'email|{email}').hexdigest(),
         'admin-login-fail:' + salted_hmac('edututor.admin-login', f'ip|{address}').hexdigest(),
@@ -4298,33 +4298,34 @@ def otp(request):
     if request.method == 'POST':
         context.pop('auth_success', None)
         raw_code = request.POST.get('otp', '').strip()
-        if reset_token.attempts >= ADMIN_RESET_OTP_MAX_ATTEMPTS:
-            reset_token.is_used = True
-            reset_token.last_used_at = datetime.now(timezone.utc)
-            reset_token.save()
+        # Count the attempt atomically before checking the code, so parallel
+        # requests cannot exceed the attempt limit.
+        reserved = AuthToken.objects(
+            id=reset_token.id, is_used=False, attempts__lt=ADMIN_RESET_OTP_MAX_ATTEMPTS,
+        ).modify(new=True, inc__attempts=1, set__last_used_at=datetime.now(timezone.utc))
+        if reserved is None:
+            AuthToken.objects(id=reset_token.id).update(set__is_used=True)
             context['auth_error'] = 'Bạn đã nhập sai quá số lần cho phép. Vui lòng yêu cầu mã OTP mới.'
             return render(request, 'auth/otp.html', context, status=429)
         valid_otp = (
             len(raw_code) == 6
             and raw_code.isdigit()
-            and secrets.compare_digest(_admin_reset_otp_digest(raw_code), reset_token.token)
+            and secrets.compare_digest(_admin_reset_otp_digest(raw_code), reserved.token)
         )
         if not valid_otp:
-            reset_token.attempts += 1
-            if reset_token.attempts >= ADMIN_RESET_OTP_MAX_ATTEMPTS:
-                reset_token.is_used = True
+            if reserved.attempts >= ADMIN_RESET_OTP_MAX_ATTEMPTS:
+                AuthToken.objects(id=reserved.id).update(set__is_used=True)
                 context['auth_error'] = 'Bạn đã nhập sai quá số lần cho phép. Vui lòng yêu cầu mã OTP mới.'
-                response_status = 429
-            else:
-                attempts_left = ADMIN_RESET_OTP_MAX_ATTEMPTS - reset_token.attempts
-                context['auth_error'] = f'Mã OTP không chính xác. Bạn còn {attempts_left} lần thử.'
-                response_status = 400
-            reset_token.last_used_at = datetime.now(timezone.utc)
-            reset_token.save()
-            return render(request, 'auth/otp.html', context, status=response_status)
-        reset_token.is_used = True
-        reset_token.last_used_at = datetime.now(timezone.utc)
-        reset_token.save()
+                return render(request, 'auth/otp.html', context, status=429)
+            attempts_left = ADMIN_RESET_OTP_MAX_ATTEMPTS - reserved.attempts
+            context['auth_error'] = f'Mã OTP không chính xác. Bạn còn {attempts_left} lần thử.'
+            return render(request, 'auth/otp.html', context, status=400)
+        # Single use: only one request can consume a correct code.
+        consumed = AuthToken.objects(id=reserved.id, is_used=False).update(
+            set__is_used=True, set__last_used_at=datetime.now(timezone.utc),
+        )
+        if not consumed:
+            return redirect('forgot-password')
         request.session.pop('password_reset_token_id', None)
         request.session['password_reset_verified_admin_id'] = int(admin.id)
         request.session['password_reset_verified_until'] = int(
