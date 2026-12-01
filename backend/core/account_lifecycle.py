@@ -71,6 +71,13 @@ def _delete_actor_complaints(actor_type, actor_id):
     Complaint.objects(target_type=actor_type, target_id=int(actor_id)).delete()
 
 
+def _refresh_tutor_rating(tutor):
+    ratings = list(Review.objects(tutor=tutor, status='visible').scalar('rating'))
+    tutor.rating_count = len(ratings)
+    tutor.rating_avg = sum(ratings) / len(ratings) if ratings else 0
+    tutor.save()
+
+
 def delete_tutor_cascade(tutor):
     """Hard-delete a tutor and every business record owned by that tutor."""
     tutor_id = int(tutor.id)
@@ -122,7 +129,10 @@ def delete_student_cascade(student):
     Message.objects(student=student).delete()
     Lesson.objects(student=student).delete()
     LearningRequest.objects(student=student).delete()
+    reviewed_tutors = {review.tutor.id: review.tutor for review in Review.objects(student=student).select_related() if review.tutor}
     Review.objects(student=student).delete()
+    for reviewed_tutor in reviewed_tutors.values():
+        _refresh_tutor_rating(reviewed_tutor)
     TutorQuestion.objects(student=student).delete()
     Payment.objects(student=student).delete()
     Invoice.objects(student=student).delete()
