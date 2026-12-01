@@ -316,6 +316,9 @@ class PublicRecruitmentView(APIView):
     permission_classes = [AllowAny]
 
 
+from api.throttles import TutorApplicationEmailThrottle, TutorLoginEmailThrottle  # noqa: E402
+
+
 class TutorLoginThrottle(SimpleRateThrottle):
     scope = 'tutor_login'
     rate = '10/minute'
@@ -325,7 +328,7 @@ class TutorLoginThrottle(SimpleRateThrottle):
 
 
 class TutorLoginView(PublicRecruitmentView):
-    throttle_classes = [TutorLoginThrottle]
+    throttle_classes = [TutorLoginThrottle, TutorLoginEmailThrottle]
 
     @extend_schema(tags=['Tài khoản gia sư'], request=TutorLoginSerializer, responses={200: TutorTokenPairSerializer})
     def post(self, request):
@@ -605,7 +608,7 @@ class TutorApplicationThrottle(SimpleRateThrottle):
 
 
 class TutorApplicationCreateView(PublicRecruitmentView):
-    throttle_classes = [TutorApplicationThrottle]
+    throttle_classes = [TutorApplicationThrottle, TutorApplicationEmailThrottle]
 
     @extend_schema(
         tags=['Tuyển dụng gia sư'],

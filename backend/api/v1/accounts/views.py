@@ -31,6 +31,9 @@ from .services import (
 logger = logging.getLogger(__name__)
 
 
+from api.throttles import LoginEmailThrottle  # noqa: E402
+
+
 class PublicAuthView(APIView):
     authentication_classes = []
     permission_classes = [permissions.AllowAny]
@@ -112,7 +115,7 @@ class RegisterView(PublicAuthView):
 
 
 class LoginView(PublicAuthView):
-    throttle_classes = [LoginThrottle]
+    throttle_classes = [LoginThrottle, LoginEmailThrottle]
     @extend_schema(tags=['Tài khoản'], request=LoginSerializer, responses={200: TokenPairSerializer})
     def post(self, request):
         serializer = LoginSerializer(data=request.data)
@@ -147,7 +150,7 @@ class ChangePasswordView(APIView):
 class UnifiedLoginView(PublicAuthView):
     """Authenticate a website user or tutor from one shared login form."""
 
-    throttle_classes = [LoginThrottle]
+    throttle_classes = [LoginThrottle, LoginEmailThrottle]
 
     @extend_schema(
         tags=['Tài khoản'], request=UnifiedLoginSerializer,
@@ -244,7 +247,7 @@ class UnifiedLoginView(PublicAuthView):
 class ClerkExchangeView(PublicAuthView):
     """Exchange a verified Clerk browser session for a Django API JWT pair."""
 
-    throttle_classes = [LoginThrottle]
+    throttle_classes = [LoginThrottle, LoginEmailThrottle]
 
     @extend_schema(tags=['Tài khoản'], request=ClerkExchangeSerializer, responses={200: TokenPairSerializer})
     def post(self, request):

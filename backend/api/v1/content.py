@@ -24,6 +24,7 @@ from api.v1.accounts.services import SocialTokenError, ensure_student_profile
 from core.admin_contacts import ADMIN_HEADER_NOTIFICATION_CACHE_KEY, NEW_CONTACT_COUNT_CACHE_KEY
 from core.documents import Banner, BlogCategory, BlogPost, Contact
 from tutors.documents import Province, Subject, Ward
+from api.throttles import ContactEmailThrottle
 from api.v1.validation import SafeQuerySerializer
 
 logger = logging.getLogger(__name__)
@@ -197,7 +198,7 @@ class ContactCreateView(PublicView):
     # Keep this endpoint usable for visitors, while recognizing a signed-in
     # website account so "Cần tư vấn" can start its learner profile.
     authentication_classes = [MongoJWTAuthentication]
-    throttle_classes = [ContactThrottle]
+    throttle_classes = [ContactThrottle, ContactEmailThrottle]
 
     @extend_schema(tags=['Liên hệ'], request=ContactSerializer, responses={201: ContactResponseSerializer})
     def post(self, request):

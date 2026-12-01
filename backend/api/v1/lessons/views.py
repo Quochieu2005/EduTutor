@@ -20,6 +20,7 @@ from api.v1.accounts.services import SocialTokenError, ensure_student_profile
 from tutors.documents import Tutor, TutorSubject
 from core.documents import NotificationDelivery, SystemNotification
 
+from api.throttles import TutorInvitationThrottle
 from .serializers import (
     LearningRequestCreateSerializer, LearningRequestResponseSerializer,
     LearningRequestStatusSerializer, LessonAttendanceSerializer, ScheduleProposalSerializer, TutorInvitationSerializer,
@@ -34,6 +35,7 @@ class TutorInvitationCreateView(APIView):
     authentication_classes = [MongoJWTAuthentication]
     permission_classes = [permissions.IsAuthenticated]
     serializer_class = TutorInvitationSerializer
+    throttle_classes = [TutorInvitationThrottle]
 
     @extend_schema(tags=['Buổi học'], request=TutorInvitationSerializer)
     def post(self, request, tutor_slug):
