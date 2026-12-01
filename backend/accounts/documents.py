@@ -332,7 +332,12 @@ class Admin(Document):
             return False
         if self.role == self.ROLE_SUPER_ADMIN:
             return True
-        return permission in (self.permissions or [])
+        # ``None`` marks an account created before permissions existed: it was
+        # never restricted, so it keeps full access until a Super Admin sets a
+        # list. An explicit list (even empty) is always enforced.
+        if self.permissions is None:
+            return True
+        return permission in self.permissions
 
     @property
     def initials(self):

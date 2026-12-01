@@ -32,7 +32,9 @@ from .services import (
 logger = logging.getLogger(__name__)
 
 
-from api.throttles import LoginEmailThrottle, VerificationEmailThrottle  # noqa: E402
+from api.throttles import LoginEmailThrottle, RegisterEmailThrottle, VerificationEmailThrottle  # noqa: E402
+from core.background import run_in_background  # noqa: E402
+from rest_framework.throttling import AnonRateThrottle  # noqa: E402
 
 
 class PublicAuthView(APIView):
@@ -76,11 +78,9 @@ class ForgotPasswordView(PublicAuthView):
     def post(self, request):
         serializer = ForgotPasswordSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        try:
-            request_user_password_reset(serializer.validated_data['email'])
-        except Exception:
-            # Keep the same response for every email to avoid account discovery.
-            logger.exception('Could not deliver user password-reset email')
+        # Done in the background so the reply time is identical whether or not
+        # the address has an account (otherwise sending mail reveals it).
+        run_in_background(request_user_password_reset, serializer.validated_data['email'])
         return Response({
             'message': 'Đã tiếp nhận yêu cầu. Nếu email hợp lệ và chưa vượt giới hạn, bạn sẽ nhận liên kết có hiệu lực 5 phút. Kiểm tra cả thư rác; nếu chưa nhận được, hãy thử lại sau 60 giây.'
         })
@@ -122,6 +122,12 @@ class VerifyEmailView(PublicAuthView):
         return Response(payload)
 
 
+def _resend_verification(email):
+    user = User.objects(email=email.strip().lower()).first()
+    if user is not None:
+        request_email_verification(user)
+
+
 class ResendVerificationView(PublicAuthView):
     """Send a fresh link; the reply is identical for every email."""
 
@@ -131,18 +137,15 @@ class ResendVerificationView(PublicAuthView):
     def post(self, request):
         serializer = ResendVerificationSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        user = User.objects(email=serializer.validated_data['email'].strip().lower()).first()
-        if user is not None:
-            try:
-                request_email_verification(user)
-            except Exception:
-                logger.exception('Could not resend the email verification link: user_id=%s', user.id)
+        run_in_background(_resend_verification, serializer.validated_data['email'])
         return Response({
             'message': 'Nếu email này đang chờ xác minh, một liên kết mới đã được gửi (kiểm tra cả thư rác). Bạn có thể thử lại sau 60 giây.'
         })
 
 
 class RegisterView(PublicAuthView):
+    throttle_classes = [AnonRateThrottle, RegisterEmailThrottle]
+
     @extend_schema(tags=['Tài khoản'], request=RegisterSerializer, responses={201: TokenPairSerializer})
     def post(self, request):
         serializer = RegisterSerializer(data=request.data)

@@ -23,7 +23,7 @@
       <label>Họ và tên<input name="name" type="text" maxlength="150" placeholder="Nhập họ và tên" required /></label>
       <label>Email<input name="email" type="email" maxlength="254" placeholder="Nhập email" required /></label>
       <label>Vai trò<select name="role" required><option value="admin">Admin</option><option value="super_admin">Super Admin</option></select></label>
-      <label>Quyền được cấp<input name="permissions" type="text" placeholder="VD: payments.manage, tutors.credentials, users.delete" /></label>
+      <label>Quyền được cấp<input name="permissions" type="text" placeholder="VD: tutors.manage, blog.manage, payments.manage" list="admin-permission-keys" /><datalist id="admin-permission-keys">{% for key in page.permission_keys %}<option value="{{ key }}"></option>{% endfor %}</datalist></label>
       <label>Quản lý bởi<select name="managed_by"><option value="">Tự động chọn Super Admin hiện tại</option>{% for manager in page.manager_options %}<option value="{{ manager.slug }}">{{ manager.name }}</option>{% endfor %}</select></label>
       <label>Trạng thái<select name="status" required><option value="1">Active</option><option value="0">Inactive</option></select></label>
       <label>Mật khẩu<span class="password-field"><input name="password" type="password" minlength="8" maxlength="72" placeholder="Tối thiểu 8 ký tự" /><button class="password-toggle" type="button" aria-label="Hiện mật khẩu" data-administrator-password-toggle></button></span></label>

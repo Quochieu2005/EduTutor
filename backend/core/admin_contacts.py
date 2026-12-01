@@ -57,6 +57,9 @@ def contacts(request):
     if admin.status != Admin.STATUS_ACTIVE:
         return HttpResponseForbidden('Tài khoản quản trị không hoạt động.')
     if request.method == 'POST':
+        if not admin.has_permission('feedback.manage'):
+            messages.error(request, 'Bạn chưa được cấp quyền "feedback.manage" để xử lý liên hệ.')
+            return redirect('management-page', module='contacts')
         action = request.POST.get('action')
         status = request.POST.get('status')
         if action == 'reply':

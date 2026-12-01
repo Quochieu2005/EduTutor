@@ -6,6 +6,23 @@ Super Admin always passes. A regular Admin needs the permission string in
 
 from functools import wraps
 
+# Every permission a regular Admin can be granted. Super Admin has them all.
+ADMIN_PERMISSIONS = {
+    'students.manage': 'Sửa / khóa học viên',
+    'tutors.manage': 'Tạo, sửa, khóa gia sư; duyệt môn dạy',
+    'tutors.credentials': 'Cấp lại mật khẩu gia sư',
+    'subjects.manage': 'Quản lý môn học',
+    'blog.manage': 'Quản lý blog và danh mục',
+    'slides.manage': 'Quản lý slide / banner',
+    'notifications.manage': 'Soạn và gửi thông báo hệ thống',
+    'schedules.manage': 'Tạo, sửa lịch học',
+    'requests.manage': 'Quản lý yêu cầu tìm gia sư',
+    'recruitment.manage': 'Tin tuyển dụng, hồ sơ ứng viên và tài liệu của họ',
+    'feedback.manage': 'Liên hệ, đánh giá và khiếu nại',
+    'payments.manage': 'Hóa đơn, xác nhận thanh toán và chi trả',
+    'users.delete': 'Xóa tài khoản website',
+}
+
 from django.contrib import messages
 from django.http import JsonResponse
 from django.shortcuts import redirect

@@ -1,0 +1,282 @@
+"""Admin site: sign-in, sessions, permissions, password recovery and data safety."""
+
+import datetime
+import re
+
+from django.core import mail
+from django.test import Client
+
+from accounts.documents import Admin, Student
+from core.documents import NotificationDelivery, Payment, SystemNotification, Transaction
+from lessons.documents import LearningRequest, Lesson
+from tests.base import MongoTestCase
+from tutors.documents import (
+    Province, Subject, Tutor, TutorSubject, TutorSubjectChangeRequest, TutorTeachingArea, Ward,
+)
+
+PASSWORD = 'Passw0rd!x'
+
+
+def sign_in(client, admin, password=PASSWORD):
+    return client.post('/admin/sign-in', {'email': admin.email, 'password': password})
+
+
+def logged_in(admin):
+    client = Client()
+    response = sign_in(client, admin)
+    assert response.status_code == 302, response.status_code
+    return client
+
+
+class SignInTests(MongoTestCase):
+    def test_five_wrong_passwords_lock_that_email_even_for_the_right_one(self):
+        admin = self.make_admin('boss@example.com')
+        client = Client()
+        for _ in range(5):
+            self.assertEqual(sign_in(client, admin, 'wrong-password').status_code, 401)
+        self.assertEqual(sign_in(client, admin).status_code, 429)
+        # A different account is unaffected by that email's lock.
+        other = self.make_admin('other@example.com')
+        self.assertEqual(sign_in(Client(), other).status_code, 302)
+
+    def test_unknown_and_known_emails_fail_the_same_way(self):
+        admin = self.make_admin('boss@example.com')
+        unknown = Client().post('/admin/sign-in', {'email': 'nobody@example.com', 'password': 'x' * 10})
+        known = sign_in(Client(), admin, 'wrong-password')
+        self.assertEqual(unknown.status_code, known.status_code)
+
+    def test_logout_revokes_a_copied_session_cookie(self):
+        admin = self.make_admin('boss@example.com')
+        client = logged_in(admin)
+        self.assertEqual(client.get('/admin/profile/').status_code, 200)
+        stolen = Client()
+        stolen.cookies = client.cookies.copy()
+        self.assertEqual(stolen.get('/admin/profile/').status_code, 200)
+        client.post('/admin/logout')
+        self.assertEqual(stolen.get('/admin/profile/').status_code, 302)
+        self.assertEqual(Admin.objects(id=admin.id).first().session_version, 2)
+
+    def test_pages_require_a_session(self):
+        self.assertEqual(Client().get('/admin/profile/').status_code, 302)
+
+
+class PermissionTests(MongoTestCase):
+    def create_subject(self, admin):
+        client = logged_in(admin)
+        client.post('/admin/management/subjects/create/', {'name': 'Toán', 'category': 'Khoa học', 'status': '1'})
+        return Subject.objects.count()
+
+    def test_a_regular_admin_needs_the_matching_permission(self):
+        self.assertEqual(self.create_subject(self.make_admin('a@example.com', permissions=['blog.manage'])), 0)
+        self.assertEqual(self.create_subject(self.make_admin('b@example.com', permissions=[])), 0)
+
+    def test_matching_permission_super_admin_and_legacy_accounts_pass(self):
+        self.assertEqual(self.create_subject(self.make_admin('a@example.com', permissions=['subjects.manage'])), 1)
+        Subject.objects.delete()
+        self.assertEqual(self.create_subject(self.make_admin('s@example.com', role=Admin.ROLE_SUPER_ADMIN)), 1)
+        Subject.objects.delete()
+        # permissions=None is an account created before permissions existed.
+        self.assertEqual(self.create_subject(self.make_admin('legacy@example.com', permissions=None)), 1)
+
+    def test_sensitive_documents_are_gated_too(self):
+        admin = self.make_admin('a@example.com', permissions=['subjects.manage'])
+        response = logged_in(admin).get('/admin/management/tutor-applications/1/document/cv/')
+        self.assertEqual(response.status_code, 302)
+
+    def edit_other(self, actor, target, permissions):
+        return logged_in(actor).post(f'/admin/management/administrators/{target.slug}/edit/', {
+            'name': target.name, 'email': target.email, 'role': 'admin', 'status': 'active',
+            'permissions': permissions,
+        })
+
+    def test_super_admin_can_grant_permissions_and_the_grant_is_validated(self):
+        boss = self.make_admin('boss@example.com', role=Admin.ROLE_SUPER_ADMIN)
+        staff = self.make_admin('staff@example.com', permissions=[])
+        self.edit_other(boss, staff, 'tutors.manage, blog.manage')
+        self.assertEqual(Admin.objects(id=staff.id).first().permissions, ['tutors.manage', 'blog.manage'])
+        self.edit_other(boss, staff, 'tutors.managee')  # typo must not silently replace the grant
+        self.assertEqual(Admin.objects(id=staff.id).first().permissions, ['tutors.manage', 'blog.manage'])
+
+    def test_a_regular_admin_cannot_grant_permissions(self):
+        regular = self.make_admin('a@example.com', permissions=['tutors.manage'])
+        victim = self.make_admin('b@example.com', permissions=[])
+        self.edit_other(regular, victim, 'payments.manage')
+        self.assertEqual(Admin.objects(id=victim.id).first().permissions, [])
+
+    def test_changing_own_email_requires_the_current_password(self):
+        admin = self.make_admin('a@example.com', permissions=[])
+        client = logged_in(admin)
+        payload = {'name': 'A', 'email': 'new@example.com', 'role': 'admin', 'status': 'active', 'permissions': ''}
+        client.post(f'/admin/management/administrators/{admin.slug}/edit/', payload)
+        self.assertEqual(Admin.objects(id=admin.id).first().email, 'a@example.com')
+        client = logged_in(Admin.objects(id=admin.id).first())
+        client.post(f'/admin/management/administrators/{admin.slug}/edit/', {**payload, 'current_password': PASSWORD})
+        self.assertEqual(Admin.objects(id=admin.id).first().email, 'new@example.com')
+
+
+class PasswordRecoveryTests(MongoTestCase):
+    def run_flow(self, email):
+        client = Client()
+        first = client.post('/admin/forgot-password', {'email': email})
+        page = client.get('/admin/otp')
+        attempts = [client.post('/admin/otp', {'otp': '000000'}).status_code for _ in range(5)]
+        return first.status_code, first['Location'], page.status_code, attempts
+
+    def test_an_unknown_email_is_indistinguishable_from_a_real_admin(self):
+        self.make_admin('real@example.com')
+        real = self.run_flow('real@example.com')
+        cache_reset = __import__('django.core.cache', fromlist=['cache']).cache
+        cache_reset.clear()
+        decoy = self.run_flow('ghost@example.com')
+        self.assertEqual(real, decoy)
+        self.assertEqual(real[3], [400, 400, 400, 400, 429])
+
+    def test_only_a_real_admin_gets_mail_and_the_code_works_once(self):
+        self.make_admin('real@example.com')
+        client = Client()
+        client.post('/admin/forgot-password', {'email': 'ghost@example.com'})
+        self.assertEqual(len(mail.outbox), 0)
+        client = Client()
+        client.post('/admin/forgot-password', {'email': 'real@example.com'})
+        self.assertEqual(len(mail.outbox), 1)
+        code = re.search(r'\b(\d{6})\b', mail.outbox[0].body).group(1)
+        done = client.post('/admin/otp', {'otp': code})
+        self.assertEqual((done.status_code, done['Location']), (302, '/admin/reset-password'))
+        replay = Client()
+        replay.cookies = client.cookies.copy()
+        self.assertNotEqual(replay.post('/admin/otp', {'otp': code}).get('Location'), '/admin/reset-password')
+
+
+class TutorEditSafetyTests(MongoTestCase):
+    def test_editing_a_tutor_keeps_other_subjects_areas_and_verification(self):
+        boss = self.make_admin('boss@example.com', role=Admin.ROLE_SUPER_ADMIN)
+        province = Province(slug='hn', name='Hà Nội').save()
+        ward1 = Ward(slug='w1', code='001', province=province, name='W1').save()
+        ward2 = Ward(slug='w2', code='002', province=province, name='W2').save()
+        math = Subject(slug='toan', name='Toán', status=1).save()
+        physics = Subject(slug='ly', name='Lý', status=1).save()
+        tutor = Tutor(slug='gs', name='GS', email='gs@example.com', teaching_mode='online', is_verified=False)
+        tutor.set_password(PASSWORD)
+        tutor.save()
+        TutorSubject(tutor=tutor, subject=math, price_per_hour=100000).save()
+        TutorSubject(tutor=tutor, subject=physics, price_per_hour=200000).save()
+        TutorTeachingArea(tutor=tutor, province=province, ward=ward1).save()
+        TutorTeachingArea(tutor=tutor, province=province, ward=ward2).save()
+
+        response = logged_in(boss).post('/admin/management/tutors/gs/edit/', {
+            'name': 'GS Renamed', 'email': 'gs@example.com', 'subject_id': int(math.id),
+            'province_id': int(province.id), 'ward_id': int(ward1.id), 'teaching_mode': 'online',
+            'status': 'active', 'subject_price': '150000',
+        })
+        self.assertEqual(response.status_code, 302)
+        tutor = Tutor.objects(slug='gs').first()
+        self.assertEqual(tutor.name, 'GS Renamed')
+        self.assertFalse(tutor.is_verified, 'an edit must not verify the tutor')
+        prices = {link.subject.slug: link.price_per_hour for link in TutorSubject.objects(tutor=tutor).select_related()}
+        self.assertEqual(prices, {'toan': 150000, 'ly': 200000})
+        self.assertEqual(TutorTeachingArea.objects(tutor=tutor).count(), 2)
+
+
+class SubjectSafetyTests(MongoTestCase):
+    def delete(self, client, slug):
+        return client.post(f'/admin/management/subjects/{slug}/delete/')
+
+    def test_a_subject_referenced_by_a_lesson_cannot_be_deleted(self):
+        boss = self.make_admin('boss@example.com', role=Admin.ROLE_SUPER_ADMIN)
+        student = Student(slug='s', name='S', email='s@example.com').save()
+        tutor = Tutor(slug='t', name='T', email='t@example.com', teaching_mode='online').save()
+        used = Subject(slug='used', name='Dùng', category='c', status=1).save()
+        free = Subject(slug='free', name='Rảnh', category='c', status=1).save()
+        Lesson(tutor=tutor, student=student, subject=used, session_date=datetime.date.today(),
+               start_time='08:00', end_time='09:00', mode='online', meeting_url='http://m').save()
+        client = logged_in(boss)
+        self.assertEqual(self.delete(client, 'used').status_code, 409)
+        self.assertEqual(self.delete(client, 'free').status_code, 200)
+        self.assertEqual(Subject.objects(slug='used').count(), 1)
+        self.assertEqual(Subject.objects(slug='free').count(), 0)
+
+    def test_a_subject_referenced_by_a_learning_request_cannot_be_deleted(self):
+        boss = self.make_admin('boss@example.com', role=Admin.ROLE_SUPER_ADMIN)
+        student = Student(slug='s', name='S', email='s@example.com').save()
+        tutor = Tutor(slug='t', name='T', email='t@example.com', teaching_mode='online').save()
+        used = Subject(slug='used', name='Dùng', category='c', status=1).save()
+        LearningRequest(student=student, requested_by_type='student', requested_by_id=1, tutor=tutor, subject=used).save()
+        self.assertEqual(self.delete(logged_in(boss), 'used').status_code, 409)
+
+
+class ReviewWorkflowTests(MongoTestCase):
+    def test_approving_a_price_change_updates_the_subject_price_and_notifies_the_tutor(self):
+        boss = self.make_admin('boss@example.com', role=Admin.ROLE_SUPER_ADMIN)
+        tutor = Tutor(slug='t', name='T', email='t@example.com', teaching_mode='online').save()
+        subject = Subject(slug='toan', name='Toán', status=1).save()
+        TutorSubject(tutor=tutor, subject=subject, price_per_hour=100000).save()
+        change = TutorSubjectChangeRequest(tutor=tutor, subject=subject, action='update_price', price_per_hour=250000).save()
+        client = logged_in(boss)
+        client.post(f'/admin/management/tutor-subject-requests/{change.id}/review/', {'decision': 'approve'})
+        self.assertEqual(TutorSubject.objects(tutor=tutor, subject=subject).first().price_per_hour, 250000)
+        self.assertEqual(TutorSubjectChangeRequest.objects(id=change.id).first().status, 'approved')
+        self.assertEqual(NotificationDelivery.objects(recipient_type='tutor', recipient_id=int(tutor.id)).count(), 1)
+        # A second click on the same decision changes nothing.
+        client.post(f'/admin/management/tutor-subject-requests/{change.id}/review/', {'decision': 'reject'})
+        self.assertEqual(TutorSubject.objects(tutor=tutor, subject=subject).first().price_per_hour, 250000)
+
+    def test_marking_a_payment_paid_creates_exactly_one_successful_transaction(self):
+        boss = self.make_admin('boss@example.com', role=Admin.ROLE_SUPER_ADMIN)
+        student = Student(slug='s', name='S', email='s@example.com').save()
+        tutor = Tutor(slug='t', name='T', email='t@example.com', teaching_mode='online').save()
+        payment = Payment(payer_type='student', payer_id=int(student.id), tutor=tutor, student=student,
+                          payment_type='package', total_amount=500000).save()
+        client = logged_in(boss)
+        for _ in range(2):
+            client.post(f'/admin/management/payments/{payment.id}/mark-paid/')
+        self.assertEqual(Payment.objects(id=payment.id).first().status, 'paid')
+        transactions = Transaction.objects(payment=payment)
+        self.assertEqual(transactions.count(), 1)
+        self.assertEqual(transactions.first().status, 'success')
+
+    def test_a_payment_under_automatic_reconciliation_cannot_be_marked_paid_by_hand(self):
+        boss = self.make_admin('boss@example.com', role=Admin.ROLE_SUPER_ADMIN)
+        student = Student(slug='s', name='S', email='s@example.com').save()
+        tutor = Tutor(slug='t', name='T', email='t@example.com', teaching_mode='online').save()
+        payment = Payment(payer_type='student', payer_id=1, tutor=tutor, student=student, payment_type='package',
+                          total_amount=1, reconciliation_receipt_id='bank-1').save()
+        logged_in(boss).post(f'/admin/management/payments/{payment.id}/mark-paid/')
+        self.assertEqual(Payment.objects(id=payment.id).first().status, 'pending')
+
+
+class DispatchAndSchedulingTests(MongoTestCase):
+    def test_dispatching_a_notification_twice_delivers_once(self):
+        from core.admin_notifications import _dispatch_notification
+        Student(slug='s1', name='S1', email='s1@example.com').save()
+        Student(slug='s2', name='S2', email='s2@example.com').save()
+        notification = SystemNotification(title='t', message='m', audience='students', status='draft').save()
+        stale_copy = SystemNotification.objects(id=notification.id).first()
+        _dispatch_notification(notification)
+        _dispatch_notification(stale_copy)
+        self.assertEqual(NotificationDelivery.objects(notification=notification).count(), 2)
+
+    def test_schedule_conflicts_only_involve_the_same_tutor_or_student(self):
+        from api.v1.lessons.services import LessonWorkflowError, _assert_slot_available_values
+        s1 = Student(slug='s1', name='S1', email='s1@example.com').save()
+        s2 = Student(slug='s2', name='S2', email='s2@example.com').save()
+        t1 = Tutor(slug='t1', name='T1', email='t1@example.com', teaching_mode='online').save()
+        t2 = Tutor(slug='t2', name='T2', email='t2@example.com', teaching_mode='online').save()
+        subject = Subject(slug='m', name='M', status=1).save()
+        day = datetime.date.today() + datetime.timedelta(days=3)
+        Lesson(tutor=t1, student=s1, subject=subject, session_date=day, start_time='18:00', end_time='19:00',
+               mode='online', meeting_url='http://m', status='scheduled').save()
+
+        class Request:
+            def __init__(self, student, tutor):
+                self.student, self.tutor = student, tutor
+
+        def clash(student, tutor):
+            try:
+                _assert_slot_available_values(Request(student, tutor), day, '18:30', '19:30')
+            except LessonWorkflowError:
+                return True
+            return False
+
+        self.assertTrue(clash(s2, t1))
+        self.assertTrue(clash(s1, t2))
+        self.assertFalse(clash(s2, t2))
