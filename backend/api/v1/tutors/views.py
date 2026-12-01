@@ -154,7 +154,7 @@ def _public_tutor_payload(tutor, subject_links=None, area_links=None, *, subject
         'rating_count': tutor.rating_count or 0,
         'teaching_mode': tutor.teaching_mode,
         'subjects': subjects if subjects is not None else [
-            {'slug': link.subject.slug, 'name': link.subject.name, 'level': link.level}
+            {'slug': link.subject.slug, 'name': link.subject.name, 'level': link.level, 'price_per_hour': link.price_per_hour}
             for link in subject_links
         ],
         'teaching_areas': teaching_areas if teaching_areas is not None else [
@@ -263,6 +263,7 @@ class PublicTutorListView(APIView):
                         'slug': subject.slug,
                         'name': subject.name,
                         'level': link.level,
+                        'price_per_hour': link.price_per_hour,
                     })
 
             area_links = list(TutorTeachingArea.objects(tutor__in=tutor_ids).no_dereference())
