@@ -280,3 +280,26 @@ class DispatchAndSchedulingTests(MongoTestCase):
         self.assertTrue(clash(s2, t1))
         self.assertTrue(clash(s1, t2))
         self.assertFalse(clash(s2, t2))
+
+
+class BannerLinkTests(MongoTestCase):
+    def create(self, link):
+        from unittest import mock
+
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        boss = Admin.objects(email='boss@example.com').first() or self.make_admin('boss@example.com', role=Admin.ROLE_SUPER_ADMIN)
+        upload = SimpleUploadedFile('b.png', b'\x89PNG\r\n\x1a\n', content_type='image/png')
+        with mock.patch('templates.views.upload_banner_image', return_value={'secure_url': 'https://res.cloudinary.com/x.png', 'public_id': 'x'}):
+            logged_in(boss).post('/admin/management/slides/create/', {
+                'title': 'Khuyến mãi', 'status': 'active', 'link_url': link, 'image_file': upload,
+            })
+        from core.documents import Banner
+        return Banner.objects.count()
+
+    def test_only_site_paths_and_http_links_are_accepted(self):
+        for bad in ('javascript:alert(1)', 'data:text/html,x', '//evil.example', 'ftp://x.example'):
+            self.assertEqual(self.create(bad), 0, bad)
+        for good in ('https://example.com/promo', '/tutors?subject=toan'):
+            from core.documents import Banner
+            Banner.objects.delete()
+            self.assertEqual(self.create(good), 1, good)

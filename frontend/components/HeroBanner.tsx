@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { safeLinkUrl } from "@/lib/safe-url";
 import { edututorApi, type Banner } from "@/lib/edututor-api";
 import { useLiveApiRevision } from "@/lib/use-live-api-revision";
 import {
@@ -80,7 +81,7 @@ export function HeroBanner() {
       {/* Banner Container: Full width, preserves aspect ratio, responsive */}
       <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="relative w-full rounded-2xl sm:rounded-3xl overflow-hidden shadow-xl shadow-blue-900/10 border border-blue-100 bg-white">
-          {banner?.link_url ? <a href={banner.link_url}>{bannerContent}</a> : bannerContent}
+          {safeLinkUrl(banner?.link_url) ? <a href={safeLinkUrl(banner?.link_url)}>{bannerContent}</a> : bannerContent}
         </div>
 
         {/* 4 Benefit Cards: Overlapping / Positioned underneath banner */}

@@ -86,8 +86,8 @@ export default function TutorRegisterPage() {
     setIsSubmitting(true);
     setSubmitError(null);
     try {
-      if (cvFile && cvFile.size > 10 * 1024 * 1024) {
-        setSubmitError("CV phải có dung lượng không quá 10MB.");
+      if (cvFile && cvFile.size > 5 * 1024 * 1024) {
+        setSubmitError("CV phải có dung lượng không quá 5MB.");
         setIsSubmitting(false);
         return;
       }
@@ -265,16 +265,16 @@ export default function TutorRegisterPage() {
 
               <div>
                 <label htmlFor="reg-cv" className="block text-xs font-semibold text-gray-700 mb-1">
-                  CV / hồ sơ gia sư (PDF, DOC, DOCX)
+                  CV / hồ sơ gia sư (PDF, DOCX, JPG, PNG, WEBP)
                 </label>
                 <input
                   id="reg-cv"
                   type="file"
-                  accept=".pdf,.doc,.docx"
+                  accept=".pdf,.docx,.jpg,.jpeg,.png,.webp"
                   onChange={(e) => setCvFile(e.target.files?.[0] ?? null)}
                   className="block w-full p-2.5 rounded-lg border border-dashed border-gray-300 bg-gray-50 text-xs text-gray-700 file:mr-3 file:rounded-md file:border-0 file:bg-blue-600 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white"
                 />
-                <p className="mt-1 text-[11px] text-gray-500">Không bắt buộc ở form đăng ký chung · tối đa 10MB.</p>
+                <p className="mt-1 text-[11px] text-gray-500">Không bắt buộc ở form đăng ký chung · tối đa 5MB.</p>
               </div>
 
               {/* 3. Khu vực + Hình thức dạy */}

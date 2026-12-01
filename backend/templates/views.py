@@ -1065,10 +1065,16 @@ def _banner_values(request, banner=None):
         raise ValueError('Vui lòng chọn ảnh banner.')
 
     title = request.POST.get('title', '').strip()
+    link_url = request.POST.get('link_url', '').strip()
+    if link_url:
+        parsed_link = urlparse(link_url)
+        is_site_path = link_url.startswith('/') and not link_url.startswith('//') and chr(92) not in link_url
+        if not is_site_path and not (parsed_link.scheme in ('http', 'https') and parsed_link.netloc):
+            raise ValueError('Liên kết banner phải là đường dẫn nội bộ (/...) hoặc địa chỉ http/https.')
     values = {
         'title': title or None,
         'slug': slugify(title or 'banner')[:180] or 'banner',
-        'link_url': request.POST.get('link_url', '').strip() or None,
+        'link_url': link_url or None,
         'sort_order': sort_order or 0,
         'status': status,
     }

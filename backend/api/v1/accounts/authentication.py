@@ -56,6 +56,32 @@ def decode_access_token(request):
     return payload
 
 
+# Calls a tutor may still make while holding an admin-issued temporary password.
+_PASSWORD_CHANGE_ANY_METHOD = ('/api/v1/tutors/auth/change-password/', '/api/v1/accounts/logout/')
+_PASSWORD_CHANGE_READ_ONLY = ('/api/v1/tutors/auth/me/', '/api/v1/tutors/auth/profile/')
+
+
+def require_password_change_done(request, tutor):
+    """Block everything except changing the password while a temporary one is in use.
+
+    Admin-created tutors receive a password by email and the mail promises that
+    the system will ask them to replace it; without this check that password
+    stayed valid indefinitely. Accounts that sign in through a provider have no
+    password to replace and are exempt.
+    """
+    if not tutor.must_change_password or tutor.oauth_uid or not tutor.password_hash:
+        return
+    path = request.path
+    if path in _PASSWORD_CHANGE_ANY_METHOD:
+        return
+    if request.method in ('GET', 'HEAD') and path in _PASSWORD_CHANGE_READ_ONLY:
+        return
+    raise exceptions.PermissionDenied({
+        'detail': 'Bạn đang dùng mật khẩu tạm thời. Hãy đổi mật khẩu trước khi tiếp tục.',
+        'code': 'password_change_required',
+    })
+
+
 def active_tutor_for_payload(payload):
     """Load the tutor named by a verified token, enforcing status and version."""
     try:
@@ -96,7 +122,9 @@ class MongoJWTAuthentication(authentication.BaseAuthentication):
         # login issues tutor tokens whose subject is the numeric tutor id,
         # so accept that actor here instead of treating it as a User ObjectId.
         if payload.get('actor') == 'tutor':
-            return MongoUserPrincipal(active_tutor_for_payload(payload)), payload
+            tutor = active_tutor_for_payload(payload)
+            require_password_change_done(request, tutor)
+            return MongoUserPrincipal(tutor), payload
 
         if not ObjectId.is_valid(payload.get('sub', '')):
             raise exceptions.AuthenticationFailed('Access token không hợp lệ.')

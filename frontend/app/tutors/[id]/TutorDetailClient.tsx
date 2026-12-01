@@ -415,7 +415,7 @@ export function TutorDetailClient({ tutor, initialOpenClasses }: TutorDetailClie
                   className="w-full py-2.5 px-4 rounded-xl border border-blue-200 bg-blue-50/70 text-blue-700 font-bold text-xs hover:bg-blue-100 transition-colors flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <PhoneOutlined />
-                  <span>{isPhoneVisible ? `Hotline: ${getTutorPhone(tutor.id)}` : "Hiển thị số liên hệ"}</span>
+                  <span>{isPhoneVisible ? `Hotline EduTutor: ${getTutorPhone(tutor.id)}` : "Hiển thị số liên hệ"}</span>
                 </button>
               </div>
             </div>
