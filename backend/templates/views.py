@@ -580,10 +580,10 @@ def _recruitment_budget(job):
     if job.budget_min is None and job.budget_max is None:
         return 'Thỏa thuận'
     if job.budget_min is None:
-        return f'Đến {_format_currency(job.budget_max)}/giờ'
+        return f'Đến {_format_currency(job.budget_max)}/tháng'
     if job.budget_max is None:
-        return f'Từ {_format_currency(job.budget_min)}/giờ'
-    return f'{_format_currency(job.budget_min)} - {_format_currency(job.budget_max)}/giờ'
+        return f'Từ {_format_currency(job.budget_min)}/tháng'
+    return f'{_format_currency(job.budget_min)} - {_format_currency(job.budget_max)}/tháng'
 
 
 def _recruitment_status(value):
@@ -2948,8 +2948,8 @@ def management_page(request, module):
             {'name': 'province_id', 'label': 'Tỉnh/thành phố', 'type': 'select', 'select_choices': True, 'choices': province_choices, 'empty_label': 'Chọn tỉnh/thành phố'},
             {'name': 'ward_id', 'label': 'Xã/Phường/Đặc khu', 'type': 'select', 'select_choices': True, 'choices': ward_choices, 'empty_label': 'Chọn tỉnh/thành phố trước'},
             {'name': 'grade', 'label': 'Khối/lớp (không bắt buộc)', 'type': 'text', 'placeholder': 'Ví dụ: Lớp 12', 'required': False},
-            {'name': 'budget_min', 'label': 'Ngân sách tối thiểu (đ/giờ)', 'type': 'number', 'placeholder': 'Ví dụ: 150000', 'required': False},
-            {'name': 'budget_max', 'label': 'Ngân sách tối đa (đ/giờ)', 'type': 'number', 'placeholder': 'Ví dụ: 250000', 'required': False},
+            {'name': 'budget_min', 'label': 'Ngân sách tối thiểu (đ/tháng)', 'type': 'number', 'placeholder': 'Ví dụ: 2000000', 'required': False},
+            {'name': 'budget_max', 'label': 'Ngân sách tối đa (đ/tháng)', 'type': 'number', 'placeholder': 'Ví dụ: 4000000', 'required': False},
             {'name': 'schedule_expect', 'label': 'Lịch mong muốn (không bắt buộc)', 'type': 'text', 'placeholder': 'Ví dụ: Tối thứ 2, 4, 6', 'required': False},
             {'name': 'teaching_mode', 'label': 'Hình thức học', 'type': 'select', 'options': ['online', 'offline', 'both']},
             {'name': 'description', 'label': 'Mô tả', 'type': 'textarea', 'placeholder': 'Mô tả yêu cầu công việc'},

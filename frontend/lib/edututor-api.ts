@@ -50,7 +50,7 @@ export type TutorAvailability = { tutor: { id: number; slug: string; name: strin
 export type TutorSubjectChangeRequest = {
   id: number;
   subject: { id: number; slug: string; name: string };
-  action: "add" | "remove";
+  action: "add" | "remove" | "update_price";
   level: string | null;
   price_per_hour: number | null;
   note: string | null;
@@ -259,7 +259,7 @@ export const edututorApi = {
   async myTutorAvailability() { return dedupedApiGet<TutorAvailability>("/v1/tutors/me/availability/"); },
   async updateMyTutorAvailability(slots: TutorAvailability["slots"]) { return (await api.put<TutorAvailability>("/v1/tutors/me/availability/", { slots })).data; },
   async tutorSubjectChangeRequests() { return dedupedApiGet<Array<TutorSubjectChangeRequest>>("/v1/tutors/auth/subject-change-requests/"); },
-  async requestTutorSubjectChange(payload: { subject_id: number; action: "add" | "remove"; level?: string; price_per_hour?: number | null; note?: string }) {
+  async requestTutorSubjectChange(payload: { subject_id: number; action: "add" | "remove" | "update_price"; level?: string; price_per_hour?: number | null; note?: string }) {
     return (await api.post<TutorSubjectChangeRequest>(
       "/v1/tutors/auth/subject-change-requests/",
       payload,

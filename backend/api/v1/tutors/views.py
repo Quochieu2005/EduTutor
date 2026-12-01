@@ -769,8 +769,15 @@ class TutorSubjectChangeRequestView(APIView):
         assignment = TutorSubject.objects(tutor=tutor, subject=subject).first()
         if values['action'] == TutorSubjectChangeRequest.ACTION_ADD and assignment is not None:
             return Response({'detail': 'Môn học này đã có trong hồ sơ gia sư.'}, status=409)
-        if values['action'] == TutorSubjectChangeRequest.ACTION_REMOVE and assignment is None:
+        if values['action'] in (
+            TutorSubjectChangeRequest.ACTION_REMOVE, TutorSubjectChangeRequest.ACTION_UPDATE_PRICE,
+        ) and assignment is None:
             return Response({'detail': 'Môn học này không có trong hồ sơ gia sư.'}, status=409)
+        if (
+            values['action'] == TutorSubjectChangeRequest.ACTION_UPDATE_PRICE
+            and assignment.price_per_hour == values['price_per_hour']
+        ):
+            return Response({'detail': 'Học phí mới trùng với học phí hiện tại của môn này.'}, status=409)
         if TutorSubjectChangeRequest.objects(
             tutor=tutor, subject=subject, action=values['action'],
             status=TutorSubjectChangeRequest.STATUS_PENDING,
@@ -783,7 +790,11 @@ class TutorSubjectChangeRequestView(APIView):
             price_per_hour=values.get('price_per_hour'),
             note=(values.get('note') or '').strip() or None,
         ).save()
-        action_label = 'thêm' if change.action == TutorSubjectChangeRequest.ACTION_ADD else 'gỡ'
+        action_label = {
+            TutorSubjectChangeRequest.ACTION_ADD: 'thêm',
+            TutorSubjectChangeRequest.ACTION_REMOVE: 'gỡ',
+            TutorSubjectChangeRequest.ACTION_UPDATE_PRICE: 'đổi học phí',
+        }[change.action]
         AdminNotification(
             title='Yêu cầu cập nhật môn dạy',
             message=f'{tutor.name} yêu cầu {action_label} môn {subject.name}.',
