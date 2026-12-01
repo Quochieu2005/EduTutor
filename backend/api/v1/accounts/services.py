@@ -144,7 +144,8 @@ def clerk_exchange(*, claims, email, display_name='', avatar=''):
     claim_email = str(claims.get('email') or '').strip().lower()
     if claim_email and supplied_email and claim_email != supplied_email:
         raise SocialTokenError('Email trong phiên Clerk không khớp với tài khoản đang đồng bộ.')
-    email = claim_email or supplied_email
+    # Never fall back to a client-supplied email for identity.
+    email = claim_email
     if not email:
         raise SocialTokenError('Clerk token không có email để tạo tài khoản EduTutor.')
 

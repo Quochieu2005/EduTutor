@@ -253,7 +253,14 @@ class ClerkExchangeView(PublicAuthView):
         values = serializer.validated_data
         try:
             claims = verify_clerk_session_token(values['clerk_token'])
-            email = (str(claims.get('email') or '') or values['email']).strip().lower()
+            # Only an email inside the verified Clerk token is trusted. A
+            # client-supplied email would let anyone claim a tutor/admin account.
+            email = str(claims.get('email') or '').strip().lower()
+            if not email or email != values['email'].strip().lower():
+                return Response(
+                    {'detail': 'Token Clerk không chứa email hợp lệ khớp với yêu cầu.'},
+                    status=status.HTTP_401_UNAUTHORIZED,
+                )
 
             # Tutor accounts are issued by Admin and live in their own
             # collection. A Clerk login with that verified email must receive
