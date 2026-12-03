@@ -217,6 +217,7 @@ class OnboardingStepTests(RecruitmentFlowCase):
         tutor = Tutor.objects(email='candidate@example.com').first()
         self.assertIsNotNone(tutor)
         self.assertTrue(tutor.must_change_password)
+        self.assertTrue(tutor.is_verified, 'a tutor who passed every round is created verified')
         self.assertEqual(self.fresh().onboarded_tutor.id, tutor.id)
         self.assertEqual(self.fresh().onboarding_status, 'processing')
         self.assertEqual(len(mail.outbox), 1)
@@ -251,6 +252,7 @@ class OnboardingStepTests(RecruitmentFlowCase):
         self.pass_trial()
         self.onboard('processing')
         self.assertEqual(Tutor.objects.count(), 1)
+        self.assertFalse(Tutor.objects(id=existing.id).first().is_verified, 'a reused account is left as it was')
         self.assertEqual(self.fresh().onboarded_tutor.id, existing.id)
 
     def test_an_email_owned_by_a_student_account_blocks_account_creation(self):
@@ -486,6 +488,7 @@ class TrialAccountTests(TrialCase):
         self.assertEqual(Tutor.objects.count(), 1)
         self.assertEqual(tutor.id, trial_id)
         self.assertEqual(tutor.status, Tutor.STATUS_ACTIVE)
+        self.assertTrue(tutor.is_verified)
         self.assertIsNone(tutor.trial_expires_at)
         self.assertEqual(self.fresh().onboarded_tutor.id, trial_id)
         self.assertIsNone(self.fresh().trial_tutor)

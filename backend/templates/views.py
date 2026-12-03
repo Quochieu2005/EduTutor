@@ -2445,6 +2445,7 @@ def _create_tutor_from_application(application):
         # fresh temporary password (the trial password is never reused).
         temporary_password = _random_tutor_password()
         existing.status = Tutor.STATUS_ACTIVE
+        existing.is_verified = True
         existing.trial_expires_at = None
         existing.set_password(temporary_password)
         existing.must_change_password = True
@@ -2462,7 +2463,9 @@ def _create_tutor_from_application(application):
         phone=application.phone or None,
         teaching_mode='both',
         status=Tutor.STATUS_ACTIVE,
-        is_verified=False,
+        # The candidate passed screening, interview and trial, so the account
+        # ranks like an admin-created (verified) tutor.
+        is_verified=True,
     )
     tutor.set_password(temporary_password)
     tutor.must_change_password = True
