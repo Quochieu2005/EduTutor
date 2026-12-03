@@ -67,6 +67,15 @@ function BlogContent() {
     return () => { isCurrent = false; };
   }, [apiRevision, selectedCategory]);
 
+  useEffect(() => {
+    if (!selectedPost) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSelectedPost(null);
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [selectedPost]);
+
   const visiblePosts = loadedCategory === selectedCategory ? posts : [];
   const postsError = postsErrorCategory === selectedCategory;
   const isLoadingPosts = Boolean(selectedCategory) && loadedCategory !== selectedCategory && !postsError;

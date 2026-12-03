@@ -270,14 +270,6 @@ export function ClassDetailClient({ initialClass }: ClassDetailClientProps) {
               <span className="font-semibold text-gray-900 text-sm whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{classItem.schedule}</span>
             </div>
             <div>
-              <span className="text-gray-400 block">Số buổi mỗi tuần:</span>
-              <span className="font-semibold text-gray-900 text-sm">{classItem.sessionsPerWeek} buổi / tuần</span>
-            </div>
-            <div>
-              <span className="text-gray-400 block">Thời lượng buổi học:</span>
-              <span className="font-semibold text-gray-900 text-sm">{classItem.sessionDuration}</span>
-            </div>
-            <div>
               <span className="text-gray-400 block">Thông tin liên hệ:</span>
               <span className="font-semibold text-blue-600 text-sm">{classItem.contact}</span>
             </div>
