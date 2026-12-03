@@ -1252,6 +1252,7 @@ document.addEventListener("DOMContentLoaded", () => {
           const field = form?.elements[fieldName];
           if (field && value !== "") field.value = value;
         });
+        formatMoneyFields();
         filterWards();
         if (status) status.textContent = result.message;
       } catch (error) {
