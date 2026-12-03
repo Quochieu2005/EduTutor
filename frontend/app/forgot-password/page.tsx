@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "@/components/AppLink";
+import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
 import { recoveryError, requestPasswordReset } from "@/lib/password-reset-api";
 import { toast } from "@/lib/toast";
@@ -11,6 +12,18 @@ export default function ForgotPasswordPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [remaining, setRemaining] = useState(0);
+  const router = useRouter();
+  // The emailed link opens in another tab; once the password is changed there, leave this stale form.
+  useEffect(() => {
+    if (typeof BroadcastChannel === "undefined") return;
+    const channel = new BroadcastChannel("edututor-password-reset");
+    channel.onmessage = (event) => {
+      if (event.data !== "done") return;
+      toast.success("Mật khẩu đã được đổi. Hãy đăng nhập lại.");
+      router.replace("/login");
+    };
+    return () => channel.close();
+  }, [router]);
   useEffect(() => {
     if (!remaining) return;
     const timer = window.setTimeout(() => setRemaining(remaining - 1), 1000);
