@@ -56,11 +56,23 @@
    row; otherwise the generic table wrapper clips it at the old row height. */
 .resource-list--tutor-approvals .users-table-wrap,
 .resource-list--tutor-interviews .users-table-wrap,
-.resource-list--tutor-trials .users-table-wrap,
+.resource-list--tutor-trials .users-table-wrap {
+  overflow: visible;
+}
+
+/* The popup is position: fixed, so it is not clipped by a scrolling ancestor.
+   Letting the table scroll sideways keeps a wide table from stretching the
+   whole page (which pushed the content under the sidebar). */
+.resource-list--tutor-approvals,
+.resource-list--tutor-interviews,
+.resource-list--tutor-trials {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .resource-list--tutor-approvals .users-table-scroll,
 .resource-list--tutor-interviews .users-table-scroll,
 .resource-list--tutor-trials .users-table-scroll {
-  overflow: visible;
+  overflow-x: auto;
 }
 
 /* Operational tables can have many columns. Keep horizontal navigation but
