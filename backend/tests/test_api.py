@@ -240,3 +240,49 @@ class ClassBoardSearchTests(MongoTestCase):
         self.assertEqual(found('gia sư toán'), ['lop-toan-101'])  # title
         self.assertEqual(found('lop-toan'), ['lop-toan-101'])     # class code
         self.assertEqual(found('lớp 9'), ['lop-anh-202', 'lop-toan-101'])  # grade
+
+
+class LessonCompletionTests(MongoTestCase):
+    """Completing a lesson through the request endpoint follows the attendance rules."""
+
+    def setUp(self):
+        super().setUp()
+        from lessons.documents import LearningRequest
+        self.student = Student(slug='s', name='S', email='s@example.com').save()
+        self.tutor = make_tutor()
+        self.subject = Subject(slug='m', name='M', status=1).save()
+        self.request = LearningRequest(
+            student=self.student, requested_by_type='student', requested_by_id=int(self.student.id),
+            tutor=self.tutor, subject=self.subject, status='accepted',
+        ).save()
+
+    def lesson(self, days_from_today):
+        return Lesson(
+            request=self.request, tutor=self.tutor, student=self.student, subject=self.subject,
+            session_date=datetime.date.today() + datetime.timedelta(days=days_from_today),
+            start_time='08:00', end_time='09:00', mode='online', meeting_url='http://m', status='scheduled',
+        ).save()
+
+    def complete(self):
+        return authed(self.tutor).patch(f'/api/v1/lessons/{self.request.id}/', {'status': 'completed'}, format='json')
+
+    def test_a_lesson_that_has_not_started_cannot_be_completed(self):
+        future = self.lesson(3)
+        self.assertEqual(self.complete().status_code, 403)
+        self.assertEqual(Lesson.objects(id=future.id).first().status, 'scheduled')
+
+    def test_a_past_lesson_can_be_completed_and_a_recurring_series_stays_open(self):
+        past = self.lesson(-2)
+        future = self.lesson(5)
+        self.assertEqual(self.complete().status_code, 200)
+        self.assertEqual(Lesson.objects(id=past.id).first().status, 'completed')
+        self.assertEqual(Lesson.objects(id=future.id).first().status, 'scheduled', 'later sessions are untouched')
+        from lessons.documents import LearningRequest
+        self.assertEqual(LearningRequest.objects(id=self.request.id).first().status, 'accepted')
+
+    def test_the_request_is_completed_once_no_session_is_left(self):
+        self.lesson(-2)
+        self.assertEqual(self.complete().status_code, 200)
+        from lessons.documents import LearningRequest
+        self.assertEqual(LearningRequest.objects(id=self.request.id).first().status, 'completed')
+        self.assertEqual(self.complete().status_code, 403)  # nothing left to update

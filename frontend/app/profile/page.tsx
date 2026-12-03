@@ -526,7 +526,7 @@ export default function ProfilePage() {
         </section>}
 
         {isLearner && userTab === "timetable" && <section className="space-y-5">
-          <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-xs"><h2 className="text-xl font-bold">Thời khóa biểu</h2><p className="mt-1 text-xs text-gray-500">Toàn bộ lịch học từ Thứ 2 đến Thứ 7, chia theo sáng, trưa, chiều và tối.</p></div>
+          <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-xs"><h2 className="text-xl font-bold">Thời khóa biểu</h2><p className="mt-1 text-xs text-gray-500">Toàn bộ lịch học từ Thứ 2 đến Chủ nhật, chia theo sáng, trưa, chiều và tối.</p></div>
           {learnerRequestsLoading ? <p className="rounded-2xl bg-white py-8 text-center text-sm text-slate-500">Đang tải thời khóa biểu...</p> : <WeeklyTimetable sessions={learnerSessions} role="learner" />}
         </section>}
 

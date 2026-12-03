@@ -72,12 +72,13 @@ export default function LessonsPage() {
       return;
     }
     try {
-      await updateLessonStatus(id, status, currentUser);
-      setLessons((prev) =>
-        prev.map((l) => (l.id === id ? { ...l, status } : l)),
-      );
-    } catch {
-      alert("Không thể cập nhật trạng thái.");
+      // Use the server's record: confirming one session of a recurring
+      // request must not make the whole request look completed.
+      const updated = await updateLessonStatus(id, status, currentUser);
+      setLessons((prev) => prev.map((l) => (l.id === id ? updated : l)));
+    } catch (error) {
+      const detail = (error as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
+      alert(typeof detail === "string" && detail.trim() ? detail : "Không thể cập nhật trạng thái.");
     }
   }
 
