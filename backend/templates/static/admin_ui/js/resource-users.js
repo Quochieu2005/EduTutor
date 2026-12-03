@@ -293,33 +293,61 @@ document.addEventListener("DOMContentLoaded", () => {
       const locationInput = scheduleForm?.querySelector('[name="location"]');
       const noteInput = scheduleForm?.querySelector('[name="note"]');
       if (scheduleForm && scheduleInput) {
-        const minimum = new Date(Date.now() + 60 * 1000);
-        scheduleInput.min = toDateTimeLocalValue(minimum);
-        scheduleInput.addEventListener("invalid", () => {
-          if (!scheduleInput.value) {
-            scheduleInput.setCustomValidity("Vui lòng chọn ngày giờ hợp lệ.");
-          } else if (scheduleInput.validity.rangeUnderflow) {
-            scheduleInput.setCustomValidity("Thời gian phải lớn hơn thời điểm hiện tại.");
+        // 24-hour picker: a native datetime-local follows the OS locale (AM/PM),
+        // so date, hour and minute are separate controls composed into scheduled_at.
+        const pad = (part) => String(part).padStart(2, "0");
+        const dateInput = scheduleForm.querySelector("[data-when-date]");
+        const hourSelect = scheduleForm.querySelector("[data-when-hour]");
+        const minuteSelect = scheduleForm.querySelector("[data-when-minute]");
+        const [initialDate = "", initialTime = ""] = (scheduleInput.value || "").split("T");
+        const [initialHour = "", initialMinute = ""] = initialTime.split(":");
+        const fillSelect = (select, values, placeholder, selected) => {
+          select.append(new Option(placeholder, ""));
+          values.forEach((value) => select.append(new Option(value, value)));
+          if (selected && !values.includes(selected)) {
+            select.append(new Option(selected, selected));
           }
+          select.value = selected || "";
+        };
+        const minuteValues = Array.from({ length: 12 }, (_, index) => pad(index * 5));
+        if (dateInput && hourSelect && minuteSelect) {
+          fillSelect(hourSelect, Array.from({ length: 24 }, (_, index) => pad(index)), "Giờ", initialHour);
+          fillSelect(minuteSelect, minuteValues, "Phút", initialMinute);
+          dateInput.value = initialDate;
+          dateInput.min = toDateTimeLocalValue(new Date()).slice(0, 10);
+        }
+        const compose = () => {
+          scheduleInput.value =
+            dateInput?.value && hourSelect?.value && minuteSelect?.value
+              ? `${dateInput.value}T${hourSelect.value}:${minuteSelect.value}`
+              : "";
+        };
+        const reportField = dateInput || scheduleInput;
+        [dateInput, hourSelect, minuteSelect].forEach((field) => {
+          field?.addEventListener("input", () => {
+            compose();
+            reportField.setCustomValidity("");
+          });
         });
-        [scheduleInput, locationInput, noteInput].forEach((field) => {
+        [locationInput, noteInput].forEach((field) => {
           field?.addEventListener("input", () => field.setCustomValidity(""));
         });
         scheduleForm.addEventListener("submit", (event) => {
-          [scheduleInput, modeInput, locationInput, noteInput].forEach((field) => {
+          compose();
+          [reportField, modeInput, locationInput, noteInput].forEach((field) => {
             field?.setCustomValidity("");
           });
           const selectedAt = scheduleInput.value ? parseVietnamDateTime(scheduleInput.value) : null;
           if (!scheduleInput.value || !selectedAt || Number.isNaN(selectedAt.getTime())) {
             event.preventDefault();
-            scheduleInput.setCustomValidity("Vui lòng chọn ngày giờ hợp lệ.");
-            scheduleInput.reportValidity();
+            reportField.setCustomValidity("Vui lòng chọn đủ ngày, giờ và phút.");
+            reportField.reportValidity();
             return;
           }
           if (selectedAt.getTime() <= Date.now()) {
             event.preventDefault();
-            scheduleInput.setCustomValidity("Thời gian phải lớn hơn thời điểm hiện tại.");
-            scheduleInput.reportValidity();
+            reportField.setCustomValidity("Thời gian phải lớn hơn thời điểm hiện tại.");
+            reportField.reportValidity();
             return;
           }
           if (!modeInput?.value) {
