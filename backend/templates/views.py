@@ -1515,7 +1515,8 @@ def _optional_nonnegative_int(raw, label, maximum=MAX_BUDGET):
     if not raw:
         return None
     try:
-        value = int(raw)
+        # Money inputs may arrive grouped as "150.000"; "-" is kept so negatives still fail.
+        value = int(re.sub(r'[.,\s]', '', raw))
     except ValueError as exc:
         raise ValueError(f'{label} phải là số nguyên.') from exc
     if value < 0:
@@ -2961,8 +2962,8 @@ def management_page(request, module):
             {'name': 'province_id', 'label': 'Tỉnh/thành phố', 'type': 'select', 'select_choices': True, 'choices': province_choices, 'empty_label': 'Chọn tỉnh/thành phố'},
             {'name': 'ward_id', 'label': 'Xã/Phường/Đặc khu', 'type': 'select', 'select_choices': True, 'choices': ward_choices, 'empty_label': 'Chọn tỉnh/thành phố trước'},
             {'name': 'grade', 'label': 'Khối/lớp (không bắt buộc)', 'type': 'text', 'placeholder': 'Ví dụ: Lớp 12', 'required': False},
-            {'name': 'budget_min', 'label': 'Ngân sách tối thiểu (đ/tháng)', 'type': 'number', 'placeholder': 'Ví dụ: 2000000', 'required': False},
-            {'name': 'budget_max', 'label': 'Ngân sách tối đa (đ/tháng)', 'type': 'number', 'placeholder': 'Ví dụ: 4000000', 'required': False},
+            {'name': 'budget_min', 'label': 'Ngân sách tối thiểu (đ/tháng)', 'money': True, 'placeholder': 'Ví dụ: 2.000.000', 'required': False},
+            {'name': 'budget_max', 'label': 'Ngân sách tối đa (đ/tháng)', 'money': True, 'placeholder': 'Ví dụ: 4.000.000', 'required': False},
             {'name': 'schedule_expect', 'label': 'Lịch mong muốn (không bắt buộc)', 'type': 'text', 'placeholder': 'Ví dụ: Tối thứ 2, 4, 6', 'required': False},
             {'name': 'teaching_mode', 'label': 'Hình thức học', 'type': 'select', 'options': ['online', 'offline', 'both']},
             {'name': 'description', 'label': 'Mô tả', 'type': 'textarea', 'placeholder': 'Mô tả yêu cầu công việc'},
@@ -3048,9 +3049,9 @@ def management_page(request, module):
                 'empty_label': 'Chọn môn học đang Active',
             },
             {'name': 'subject_level', 'label': 'Cấp độ/lớp dạy', 'type': 'text', 'placeholder': 'Ví dụ: THCS, THPT', 'required': False},
-            {'name': 'subject_price', 'label': 'Giá môn dạy (đ/giờ)', 'type': 'number', 'placeholder': 'Không bắt buộc', 'required': False},
-            {'name': 'hourly_rate_min', 'label': 'Học phí từ (đ/giờ)', 'type': 'number', 'placeholder': 'Ví dụ: 150000', 'required': False},
-            {'name': 'hourly_rate_max', 'label': 'Học phí đến (đ/giờ)', 'type': 'number', 'placeholder': 'Ví dụ: 250000', 'required': False},
+            {'name': 'subject_price', 'label': 'Giá môn dạy (đ/giờ)', 'money': True, 'placeholder': 'Không bắt buộc', 'required': False},
+            {'name': 'hourly_rate_min', 'label': 'Học phí từ (đ/giờ)', 'money': True, 'placeholder': 'Ví dụ: 150.000', 'required': False},
+            {'name': 'hourly_rate_max', 'label': 'Học phí đến (đ/giờ)', 'money': True, 'placeholder': 'Ví dụ: 250.000', 'required': False},
             {'name': 'teaching_mode', 'label': 'Hình thức dạy', 'type': 'select', 'options': ['online', 'offline', 'both']},
             {'name': 'province_id', 'label': 'Tỉnh/thành phố', 'type': 'select', 'select_choices': True, 'choices': province_choices, 'empty_label': 'Chọn tỉnh/thành phố'},
             {'name': 'ward_id', 'label': 'Xã/Phường/Đặc khu', 'type': 'select', 'select_choices': True, 'choices': ward_choices, 'empty_label': 'Chọn tỉnh/thành phố trước'},
@@ -3148,7 +3149,7 @@ def management_page(request, module):
             ]},
             {'name': 'meeting_url', 'label': 'Liên kết lớp trực tuyến', 'type': 'url', 'placeholder': 'https://meet.google.com/...', 'required': False},
             {'name': 'location', 'label': 'Địa điểm học trực tiếp', 'type': 'text', 'placeholder': 'Ví dụ: Tân Đông Hiệp, Dĩ An', 'required': False},
-            {'name': 'price', 'label': 'Học phí (VNĐ)', 'type': 'number', 'placeholder': 'Ví dụ: 200000', 'required': False},
+            {'name': 'price', 'label': 'Học phí (VNĐ)', 'money': True, 'placeholder': 'Ví dụ: 200.000', 'required': False},
             {'name': 'payment_status', 'label': 'Thanh toán', 'type': 'select', 'select_choices': True, 'choices': [
                 {'value': value, 'label': label} for value, label in PAYMENT_STATUS_LABELS.items()
             ]},

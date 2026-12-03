@@ -26,6 +26,26 @@ document.addEventListener("DOMContentLoaded", () => {
   const serverSubmit = form?.dataset.serverSubmit === "true";
   const provinceSelect = form?.querySelector("[data-location-province]");
   const wardSelect = form?.querySelector("[data-location-ward]");
+  const moneyFields = [...(form?.querySelectorAll("[data-money-field]") || [])];
+  const groupMoney = (value) => {
+    const digits = String(value || "").replace(/\D/g, "");
+    return digits ? Number(digits).toLocaleString("vi-VN") : "";
+  };
+  const formatMoneyFields = () =>
+    moneyFields.forEach((field) => {
+      field.value = groupMoney(field.value);
+    });
+  moneyFields.forEach((field) =>
+    field.addEventListener("input", () => {
+      field.value = groupMoney(field.value);
+    }),
+  );
+  // Registered first so every later submit handler (and native posts) see plain digits.
+  form?.addEventListener("submit", () =>
+    moneyFields.forEach((field) => {
+      field.value = field.value.replace(/\D/g, "");
+    }),
+  );
   const scheduleRecurrenceDays = [
     ...(form?.querySelectorAll("[data-schedule-recurrence-day]") || []),
   ];
@@ -1059,6 +1079,7 @@ document.addEventListener("DOMContentLoaded", () => {
         else if (cell)
           field.value = cell.dataset.value || cell.textContent.trim();
       });
+      formatMoneyFields();
     }
     if (!row) {
       form.querySelectorAll('input[name="availability_slots"]').forEach((field) => {
