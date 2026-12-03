@@ -421,29 +421,32 @@ class TrialAccountTests(TrialCase):
             login_tutor(email='candidate@example.com', password=password)
         self.assertEqual(client.get('/api/v1/tutors/auth/me/').status_code, 401)
 
-    def test_every_trial_account_starts_with_the_agreed_password(self):
+    def test_the_trial_password_is_random_and_must_be_changed_at_first_sign_in(self):
         from api.v1.tutors.services import login_tutor
 
         self.to_trial_stage()
         self.issue()
-        self.assertEqual(self.temp_password(), '1234567890')
-        tutor = login_tutor(email='candidate@example.com', password='1234567890')
-        self.assertTrue(tutor.must_change_password)
+        password = self.temp_password()
+        self.assertEqual(len(password), 12)
+        self.assertNotEqual(password, '1234567890')
+        self.assertTrue(login_tutor(email='candidate@example.com', password=password).must_change_password)
 
-    def test_reissuing_resets_a_changed_password_and_revokes_old_sessions(self):
-        from api.v1.tutors.services import TutorAuthError, change_tutor_password, login_tutor
+    def test_reissuing_replaces_the_password_and_revokes_old_sessions(self):
+        from api.v1.tutors.services import TutorAuthError, login_tutor
 
         self.to_trial_stage()
         self.issue()
-        tutor = login_tutor(email='candidate@example.com', password='1234567890')
-        change_tutor_password(tutor, current_password='1234567890', new_password='Mat-khau-moi-1')
+        first = self.temp_password()
+        Tutor.objects(email='candidate@example.com').update(set__must_change_password=False)
         old_client = self.client_for(self.trial_tutor())
         self.assertEqual(old_client.get('/api/v1/tutors/auth/me/').status_code, 200)
         self.issue()
+        second = self.temp_password()
+        self.assertNotEqual(first, second)
         self.assertEqual(Tutor.objects.count(), 1)
         with self.assertRaises(TutorAuthError):
-            login_tutor(email='candidate@example.com', password='Mat-khau-moi-1')
-        self.assertEqual(login_tutor(email='candidate@example.com', password='1234567890').email, 'candidate@example.com')
+            login_tutor(email='candidate@example.com', password=first)
+        self.assertEqual(login_tutor(email='candidate@example.com', password=second).email, 'candidate@example.com')
         self.assertEqual(old_client.get('/api/v1/tutors/auth/me/').status_code, 401)
 
     def test_rescheduling_the_trial_moves_the_account_deadline(self):

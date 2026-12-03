@@ -2490,9 +2490,6 @@ def _send_tutor_credentials_email(tutor, temporary_password):
 
 
 TRIAL_ACCOUNT_DAYS = 7
-# Every trial login starts from this known password (the candidate is forced to
-# change it at first sign-in, and the account expires after the trial).
-TRIAL_ACCOUNT_PASSWORD = '1234567890'
 
 
 def _trial_tutor_of(application):
@@ -2579,7 +2576,7 @@ def tutor_application_trial_account(request, application_id):
             raise ValueError('Chỉ cấp tài khoản dạy thử cho ứng viên đang ở bước Dạy thử.')
         if application.trial_at is None:
             raise ValueError('Vui lòng xếp lịch dạy thử trước khi cấp tài khoản.')
-        temporary_password = TRIAL_ACCOUNT_PASSWORD
+        temporary_password = _random_tutor_password()
         tutor = _trial_tutor_of(application)
         created = tutor is None or not tutor.is_trial
         if created:
