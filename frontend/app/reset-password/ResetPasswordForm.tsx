@@ -86,6 +86,11 @@ export function ResetPasswordForm({ token }: { token: string }) {
       setMessage(await resetPassword({ token, new_password: password, confirm_password: confirmation }));
       setPassword("");
       setConfirmation("");
+      if (typeof BroadcastChannel !== "undefined") {
+        const channel = new BroadcastChannel("edututor-password-reset");
+        channel.postMessage("done");
+        channel.close();
+      }
       toast.success("Đổi mật khẩu thành công. Bạn có thể đăng nhập lại.");
     } catch (requestError) {
       setError(recoveryError(requestError));
