@@ -9,6 +9,7 @@ from django.http import HttpResponseBadRequest, HttpResponseForbidden, HttpRespo
 from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
+from mongoengine import DoesNotExist
 from mongoengine.queryset.visitor import Q
 
 from accounts.documents import Admin
@@ -73,7 +74,9 @@ def tutor_subject_change_requests(request):
     rows = []
     for change in changes:
         # A deleted tutor/subject leaves a dangling reference; skip it instead of crashing the page.
-        if not (hasattr(change.tutor, 'name') and hasattr(change.subject, 'name')):
+        try:
+            change.tutor.name, change.subject.name
+        except (DoesNotExist, AttributeError):
             continue
         rows.append({
             'change': change,

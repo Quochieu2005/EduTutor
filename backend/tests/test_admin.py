@@ -220,6 +220,20 @@ class ReviewWorkflowTests(MongoTestCase):
         client.post(f'/admin/management/tutor-subject-requests/{change.id}/review/', {'decision': 'reject'})
         self.assertEqual(TutorSubject.objects(tutor=tutor, subject=subject).first().price_per_hour, 250000)
 
+    def test_subject_request_list_skips_requests_whose_tutor_no_longer_exists(self):
+        boss = self.make_admin('boss@example.com', role=Admin.ROLE_SUPER_ADMIN)
+        gone = Tutor(slug='gone', name='Gone', email='gone@example.com', teaching_mode='online').save()
+        kept = Tutor(slug='kept', name='Kept', email='kept@example.com', teaching_mode='online').save()
+        subject = Subject(slug='toan', name='Toán', status=1).save()
+        for tutor in (gone, kept):
+            TutorSubjectChangeRequest(tutor=tutor, subject=subject, action='add', price_per_hour=100000).save()
+        # Simulate legacy data: the tutor row vanished without cascading.
+        Tutor._get_collection().delete_one({'_id': gone.id})
+        response = logged_in(boss).get('/admin/management/tutor-subject-requests/?status=pending')
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'kept@example.com')
+        self.assertNotContains(response, 'gone@example.com')
+
     def test_marking_a_payment_paid_creates_exactly_one_successful_transaction(self):
         boss = self.make_admin('boss@example.com', role=Admin.ROLE_SUPER_ADMIN)
         student = Student(slug='s', name='S', email='s@example.com').save()
