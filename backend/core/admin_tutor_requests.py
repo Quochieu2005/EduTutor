@@ -145,13 +145,16 @@ def _all_requests_page_config():
     direct_config = _direct_request_page_config()
     rows = []
 
+    def dotted(amount):
+        return f'{amount:,.0f}'.replace(',', '.')
+
     for job in public_config['records']:
         if job.budget_min and job.budget_max:
-            budget = f'{job.budget_min:,.0f}–{job.budget_max:,.0f} VNĐ/tháng'
+            budget = f'{dotted(job.budget_min)}–{dotted(job.budget_max)} VNĐ/tháng'
         elif job.budget_min:
-            budget = f'Từ {job.budget_min:,.0f} VNĐ/tháng'
+            budget = f'Từ {dotted(job.budget_min)} VNĐ/tháng'
         elif job.budget_max:
-            budget = f'Đến {job.budget_max:,.0f} VNĐ/tháng'
+            budget = f'Đến {dotted(job.budget_max)} VNĐ/tháng'
         else:
             budget = 'Thỏa thuận'
         rows.append({
