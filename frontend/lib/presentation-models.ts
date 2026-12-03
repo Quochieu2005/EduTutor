@@ -5,22 +5,6 @@ export type ClassCategorySlug =
   | "foreign-language"
   | "talent"
   | "exam-prep";
-export interface ClassReview {
-  id: string;
-  reviewerName: string;
-  rating: number;
-  comment: string;
-  date: string;
-}
-export interface ClassComment {
-  id: string;
-  author: string;
-  initials: string;
-  avatarColor: string;
-  content: string;
-  date: string;
-  replies?: ClassComment[];
-}
 export interface ClassListing {
   id: string;
   postedByType?: "admin" | "parent" | "student";
@@ -37,8 +21,6 @@ export interface ClassListing {
   fee: string;
   feeValue: number;
   schedule: string;
-  sessionsPerWeek: number;
-  sessionDuration: string;
   teachingMode: "online" | "offline" | "both";
   requirements: string;
   description: string;
@@ -46,17 +28,6 @@ export interface ClassListing {
   postedDate?: string;
   contractFee?: string;
   applicationsCount?: number;
-  tutorName?: string;
-  tutorBio?: string;
-  tutorId?: string;
-  capacity?: number;
-  enrolled?: number;
-  classStatus?: "open" | "paused" | "ended";
-  averageRating: number;
-  reviewCount: number;
-  ratingBreakdown: { 5: number; 4: number; 3: number; 2: number; 1: number };
-  reviews: ClassReview[];
-  comments: ClassComment[];
 }
 export type GradeLevelSlug =
   | "primary"
@@ -81,18 +52,6 @@ export interface TutorComment {
   content: string;
   date: string;
   replies?: TutorComment[];
-}
-export interface TutorOpenClass {
-  id: string;
-  tutorId: string;
-  title: string;
-  subject: string;
-  grade: string;
-  teachingMode: "online" | "offline" | "both";
-  schedule: string;
-  fee: string;
-  capacity: number;
-  enrolled: number;
 }
 export interface Tutor {
   id: string;

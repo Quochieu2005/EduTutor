@@ -543,9 +543,6 @@ export function ClassesListContent({ recruitmentMode = false }: { recruitmentMod
                                 ? "Dạy Trực tiếp"
                                 : "Online / Trực tiếp"}
                             </span>
-                            <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px]">
-                              {cls.sessionsPerWeek} buổi/tuần ({cls.sessionDuration})
-                            </span>
                           </div>
                         </div>
 
@@ -664,7 +661,7 @@ export function ClassesListContent({ recruitmentMode = false }: { recruitmentMod
                     <p>
                       <span className="text-slate-400">Hình thức:</span>{" "}
                       <span className="font-semibold text-slate-900">
-                        {cls.teachingMode === "online" ? "Online" : cls.teachingMode === "offline" ? "Trực tiếp" : "Online / Trực tiếp"} ({cls.sessionsPerWeek} buổi/tuần)
+                        {cls.teachingMode === "online" ? "Online" : cls.teachingMode === "offline" ? "Trực tiếp" : "Online / Trực tiếp"}
                       </span>
                     </p>
                     <p>
