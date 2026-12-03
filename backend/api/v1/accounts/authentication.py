@@ -91,8 +91,10 @@ def active_tutor_for_payload(payload):
     tutor = Tutor.objects(id=tutor_id).first()
     if tutor is None:
         raise exceptions.AuthenticationFailed('Tài khoản gia sư không còn tồn tại.')
-    if tutor.status != Tutor.STATUS_ACTIVE:
-        raise exceptions.AuthenticationFailed('Tài khoản gia sư đã bị vô hiệu hóa.')
+    if not tutor.can_sign_in():
+        raise exceptions.AuthenticationFailed(
+            'Tài khoản dạy thử đã hết hạn.' if tutor.is_trial else 'Tài khoản gia sư đã bị vô hiệu hóa.'
+        )
     if payload.get('ver', 1) != (tutor.token_version or 1):
         raise exceptions.AuthenticationFailed('Phiên đăng nhập không còn hiệu lực.')
     return tutor

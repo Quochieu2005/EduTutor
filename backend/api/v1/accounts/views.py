@@ -271,8 +271,12 @@ class UnifiedLoginView(PublicAuthView):
                 if tutor is None or not tutor.check_password(values['password']):
                     raise TutorAuthError('Email hoặc mật khẩu không chính xác.')
                 from tutors.documents import Tutor
-                if not isinstance(tutor, Tutor) or tutor.status != Tutor.STATUS_ACTIVE:
-                    raise TutorAuthError('Tài khoản gia sư đã bị vô hiệu hóa.')
+                if not isinstance(tutor, Tutor) or not tutor.can_sign_in():
+                    raise TutorAuthError(
+                        'Tài khoản dạy thử đã hết hạn.'
+                        if isinstance(tutor, Tutor) and tutor.is_trial
+                        else 'Tài khoản gia sư đã bị vô hiệu hóa.'
+                    )
                 payload = tutor_token_pair(tutor)
                 payload['actor_type'] = 'tutor'
                 payload['account'] = payload.pop('tutor')
@@ -350,9 +354,9 @@ class ClerkExchangeView(PublicAuthView):
 
             tutor = Tutor.objects(email=email).first()
             if tutor is not None:
-                if tutor.status != Tutor.STATUS_ACTIVE:
+                if not tutor.can_sign_in():
                     return Response(
-                        {'detail': 'Tài khoản gia sư đã bị vô hiệu hóa.'},
+                        {'detail': 'Tài khoản dạy thử đã hết hạn.' if tutor.is_trial else 'Tài khoản gia sư đã bị vô hiệu hóa.'},
                         status=status.HTTP_403_FORBIDDEN,
                     )
                 payload = tutor_token_pair(tutor)

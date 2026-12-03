@@ -54,6 +54,8 @@ class TutorAccountSerializer(serializers.Serializer):
     email = serializers.EmailField()
     avatar = serializers.CharField(allow_null=True)
     status = serializers.CharField()
+    is_trial = serializers.BooleanField()
+    trial_expires_at = serializers.CharField(allow_null=True)
     must_change_password = serializers.BooleanField()
 
 
@@ -102,6 +104,8 @@ class TutorTokenPairSerializer(serializers.Serializer):
 
 class TutorPasswordChangedSerializer(serializers.Serializer):
     message = serializers.CharField()
+    is_trial = serializers.BooleanField()
+    trial_expires_at = serializers.CharField(allow_null=True)
     must_change_password = serializers.BooleanField()
 
 
@@ -164,6 +168,8 @@ class TutorProfileSerializer(serializers.Serializer):
     status = serializers.CharField()
     rating_avg = serializers.FloatField()
     rating_count = serializers.IntegerField()
+    is_trial = serializers.BooleanField()
+    trial_expires_at = serializers.CharField(allow_null=True)
     must_change_password = serializers.BooleanField()
     subjects = serializers.ListField(child=serializers.DictField())
     teaching_areas = serializers.ListField(child=serializers.DictField())

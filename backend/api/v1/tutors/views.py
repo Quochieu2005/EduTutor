@@ -9,10 +9,10 @@ from django.utils.text import slugify
 from django.views.decorators.cache import cache_page
 from drf_spectacular.utils import extend_schema
 from mongoengine.queryset.visitor import Q
-from mongoengine import ValidationError
+from mongoengine import DoesNotExist, ValidationError
 from mongoengine.errors import NotUniqueError
 from mongoengine.dereference import DeReference
-from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.permissions import AllowAny, BasePermission, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.throttling import SimpleRateThrottle
@@ -742,11 +742,58 @@ def _subject_change_payload(change):
     }
 
 
+class NotTrialTutor(BasePermission):
+    """Trial-round accounts may complete their profile but cannot take work."""
+
+    message = 'Tài khoản dạy thử chưa dùng được tính năng này.'
+
+    def has_permission(self, request, view):
+        tutor = getattr(request.user, 'tutor', None)
+        return tutor is None or not tutor.is_trial
+
+
+def _utc_iso(value):
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.isoformat()
+
+
+class TutorTrialSessionView(APIView):
+    """The trial session an administrator assigned to a limited trial account."""
+
+    authentication_classes = [TutorJWTAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(tags=['Hồ sơ gia sư'], responses={200: dict})
+    def get(self, request):
+        tutor = request.user.tutor
+        application = TutorApplication.objects(trial_tutor=tutor).first() if tutor.is_trial else None
+        if application is None:
+            return Response({'detail': 'Chưa có buổi dạy thử nào được gán cho tài khoản này.'}, status=404)
+        try:
+            subject = application.trial_subject
+        except DoesNotExist:
+            subject = None
+        return Response({
+            'scheduled_at': _utc_iso(application.trial_at),
+            'mode': application.trial_mode,
+            'location': application.trial_location,
+            'note': application.trial_note,
+            'subject': subject.name if subject else None,
+            'level': application.trial_level,
+            'topic': application.trial_topic,
+            'attendees': application.trial_attendees,
+            'expires_at': _utc_iso(tutor.trial_expires_at),
+        })
+
+
 class TutorSubjectChangeRequestView(APIView):
     """Tutor subject changes are queued for an administrator to approve."""
 
     authentication_classes = [TutorJWTAuthentication]
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, NotTrialTutor]
 
     @extend_schema(
         tags=['Hồ sơ gia sư'], responses=TutorSubjectChangeRequestResponseSerializer(many=True),
@@ -812,7 +859,7 @@ class TutorSubjectChangeRequestView(APIView):
 
 class ClassApplicationCreateView(APIView):
     authentication_classes = [TutorJWTAuthentication]
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, NotTrialTutor]
     serializer_class = ClassApplicationSerializer
 
     @extend_schema(

@@ -20,6 +20,12 @@ def tutor_payload(tutor):
         'email': tutor.email,
         'avatar': tutor.avatar,
         'status': tutor.status,
+        'is_trial': tutor.is_trial,
+        'trial_expires_at': (
+            tutor.trial_expires_at.replace(tzinfo=timezone.utc).isoformat()
+            if tutor.trial_expires_at and tutor.trial_expires_at.tzinfo is None
+            else (tutor.trial_expires_at.isoformat() if tutor.trial_expires_at else None)
+        ),
         'must_change_password': bool(tutor.must_change_password),
     }
 
@@ -96,8 +102,10 @@ def login_tutor(*, email, password):
     tutor = Tutor.objects(email=email.strip().lower()).first()
     if tutor is None or not tutor.check_password(password):
         raise TutorAuthError('Email hoặc mật khẩu không chính xác.')
-    if tutor.status != Tutor.STATUS_ACTIVE:
-        raise TutorAuthError('Tài khoản gia sư đã bị vô hiệu hóa.')
+    if not tutor.can_sign_in():
+        raise TutorAuthError(
+            'Tài khoản dạy thử đã hết hạn.' if tutor.is_trial else 'Tài khoản gia sư đã bị vô hiệu hóa.'
+        )
     return tutor
 
 
@@ -120,8 +128,8 @@ def refresh_tutor_token_pair(raw_token):
         tutor_id = int(payload['sub'])
     except (TypeError, ValueError):
         raise TutorAuthError('Refresh token không hợp lệ.')
-    tutor = Tutor.objects(id=tutor_id, status=Tutor.STATUS_ACTIVE).first()
-    if tutor is None:
+    tutor = Tutor.objects(id=tutor_id).first()
+    if tutor is None or not tutor.can_sign_in():
         raise TutorAuthError('Tài khoản gia sư không còn hoạt động.')
     if payload.get('ver', 1) != (tutor.token_version or 1):
         raise TutorAuthError('Phiên đăng nhập không còn hiệu lực.')

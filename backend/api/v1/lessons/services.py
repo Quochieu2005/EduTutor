@@ -107,6 +107,8 @@ def actor_for_user(user):
     # record with the same email must not turn an authenticated tutor into a
     # different actor and block responses to their own invitations.
     if isinstance(user, Tutor):
+        if user.is_trial:
+            raise LessonWorkflowError('Tài khoản dạy thử chưa dùng được tính năng này.')
         if user.status != Tutor.STATUS_ACTIVE:
             raise LessonWorkflowError('Tài khoản gia sư không còn hoạt động.')
         return 'tutor', user
