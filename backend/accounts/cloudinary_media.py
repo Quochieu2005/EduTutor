@@ -226,3 +226,46 @@ def delete_asset(public_id):
     except Exception:
         # A failed cleanup must not prevent saving the administrator record.
         return
+
+
+def delete_tutor_application_documents(urls):
+    """Best-effort removal of recruitment files; returns how many were deleted.
+
+    Only URLs that belong to this project's Cloudinary account and the
+    tutor-applications folder are touched, so a stray value can never delete
+    unrelated media. Failures are logged and never block the caller.
+    """
+    import logging
+    import re
+
+    if not settings.CLOUDINARY_ENABLED:
+        return 0
+    marker = _cloudinary_folder('tutor-applications') + '/'
+    pattern = re.compile(
+        rf'^https?://res\.cloudinary\.com/{re.escape(settings.CLOUDINARY_CLOUD_NAME)}/'
+        r'(?P<rtype>image|raw|video)/upload/(?:v\d+/)?(?P<public_id>.+)$'
+    )
+    import cloudinary
+    import cloudinary.uploader
+
+    cloudinary.config(
+        cloud_name=settings.CLOUDINARY_CLOUD_NAME,
+        api_key=settings.CLOUDINARY_API_KEY,
+        api_secret=settings.CLOUDINARY_API_SECRET,
+        secure=True,
+    )
+    deleted = 0
+    for url in urls:
+        match = pattern.match(url or '')
+        if not match or not match.group('public_id').startswith(marker):
+            continue
+        public_id = match.group('public_id').split('?')[0]
+        # Raw files keep their extension in the public id; images do not.
+        if match.group('rtype') != 'raw':
+            public_id = public_id.rsplit('.', 1)[0]
+        try:
+            cloudinary.uploader.destroy(public_id, resource_type=match.group('rtype'), invalidate=True)
+            deleted += 1
+        except Exception:
+            logging.getLogger(__name__).exception('Could not delete Cloudinary file %s', public_id)
+    return deleted

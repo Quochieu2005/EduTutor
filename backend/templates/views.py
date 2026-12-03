@@ -32,7 +32,8 @@ from core.background import run_in_background
 from accounts.documents import Admin, AuthToken, Parent, Student, User, UserPasswordResetToken
 from accounts.email_registry import assert_email_available
 from accounts.cloudinary_media import (
-    delete_asset, upload_admin_avatar, upload_banner_image, upload_blog_thumbnail,
+    delete_asset, delete_tutor_application_documents, upload_admin_avatar, upload_banner_image,
+    upload_blog_thumbnail,
     upload_tutor_avatar,
 )
 from accounts.passwords import check_bcrypt_password
@@ -701,13 +702,14 @@ def _parse_tutor_application_datetime(raw):
     return value
 
 
-def _validate_tutor_application_schedule_is_future(value, label):
+def _validate_tutor_application_event_started(value, label):
+    """A result can only be recorded once the scheduled interview/trial has begun."""
     if value is None:
         raise ValueError(f'Vui lòng xếp lịch {label} trước khi đánh dấu đạt.')
     if value.tzinfo is None:
         value = value.replace(tzinfo=timezone.utc)
-    if value.astimezone(timezone.utc) <= datetime.now(timezone.utc):
-        raise ValueError(f'Lịch {label} đã qua, vui lòng xếp lại thời gian mới.')
+    if value.astimezone(timezone.utc) > datetime.now(timezone.utc):
+        raise ValueError(f'Buổi {label} chưa diễn ra, chỉ có thể đánh dấu đạt sau giờ hẹn.')
 
 
 def _tutor_application_feedback(application, feedback_type, *, note='', schedule=None):
@@ -2227,7 +2229,10 @@ def tutor_application_review(request, application_id):
         return _tutor_application_redirect(request, 'tutor-approvals', str(exc), error=True)
 
     _send_application_feedback_safely(request, application, feedback_type, note=note)
-    return _tutor_application_redirect(request, 'tutor-interviews', success_message)
+    # A rejection ends the process here, so stay on the screening queue.
+    return _tutor_application_redirect(
+        request, 'tutor-interviews' if decision == 'reviewing' else 'tutor-approvals', success_message,
+    )
 
 
 def tutor_application_delete(request, application_id):
@@ -2239,7 +2244,10 @@ def tutor_application_delete(request, application_id):
         return JsonResponse({'ok': False, 'message': 'Không tìm thấy hồ sơ ứng viên.'}, status=404)
     applicant_name = application.name or 'hồ sơ ứng viên'
     record_admin_activity(request, 'delete', application)
+    documents = [application.cv_file, application.id_card_file, application.education_proof_file]
     application.delete()
+    # Files go only after the record is gone; cleanup failures never undo the delete.
+    delete_tutor_application_documents([url for url in documents if url])
     return JsonResponse({'ok': True, 'message': f'Đã xóa {applicant_name} khỏi danh sách tuyển dụng.'})
 
 
@@ -2256,6 +2264,8 @@ def tutor_application_schedule(request, application_id):
         if application.status in ('approved', 'rejected'):
             raise ValueError('Hồ sơ này đã có kết quả, không thể xếp lại lịch.')
         current_stage = _tutor_application_stage(application)
+        if current_stage == TutorApplication.WORKFLOW_APPLICATION:
+            raise ValueError('Hồ sơ mới nộp, vui lòng duyệt hồ sơ trước khi xếp lịch.')
         if stage == TutorApplication.WORKFLOW_INTERVIEW:
             if current_stage not in (TutorApplication.WORKFLOW_REVIEW, TutorApplication.WORKFLOW_INTERVIEW):
                 raise ValueError('Hồ sơ này đã qua bước phỏng vấn, không thể xếp lại lịch phỏng vấn.')
@@ -2340,7 +2350,7 @@ def tutor_application_decision(request, application_id):
                 if current_stage == TutorApplication.WORKFLOW_INTERVIEW
                 else 'dạy thử'
             )
-            _validate_tutor_application_schedule_is_future(scheduled_value, schedule_label)
+            _validate_tutor_application_event_started(scheduled_value, schedule_label)
         application.decision_note = note or None
         application.reviewed_by = request.admin_account
         application.reviewed_at = datetime.now(timezone.utc)
