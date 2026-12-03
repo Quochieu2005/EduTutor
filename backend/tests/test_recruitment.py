@@ -135,6 +135,17 @@ class ScheduleStepTests(RecruitmentFlowCase):
         self.schedule('interview', when='2999-02-02T10:00')
         self.assertNotEqual(self.fresh().interview_at, first)
 
+    def test_scheduled_time_round_trips_as_vietnam_time_on_the_page(self):
+        self.review()
+        self.schedule('interview', when='2999-01-01T10:00')
+        # Stored as UTC (03:00) ...
+        stored = TutorApplication.objects(id=self.application.id).first().interview_at
+        self.assertEqual(stored.replace(tzinfo=None), datetime(2999, 1, 1, 3, 0))
+        # ... and shown back to the admin as the Vietnam time they typed.
+        page = self.client.get('/admin/management/tutor-interviews/').content.decode()
+        self.assertIn('value="2999-01-01T10:00"', page)
+        self.assertIn('10:00 · 01/01/2999', page)
+
     def test_a_finished_application_cannot_be_rescheduled(self):
         self.review('rejected', 'Không phù hợp')
         self.schedule('interview')

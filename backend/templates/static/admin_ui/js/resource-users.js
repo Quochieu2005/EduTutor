@@ -82,10 +82,20 @@ document.addEventListener("DOMContentLoaded", () => {
   let sortDirection = 1;
   let sortField = "";
 
+  // Recruitment times are always Vietnam time (GMT+7), whatever the browser's zone is.
+  const vietnamClock = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    hourCycle: "h23",
+    year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit",
+  });
   const toDateTimeLocalValue = (value) => {
-    const pad = (part) => String(part).padStart(2, "0");
-    return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}T${pad(value.getHours())}:${pad(value.getMinutes())}`;
+    const parts = Object.fromEntries(
+      vietnamClock.formatToParts(value).map((part) => [part.type, part.value]),
+    );
+    return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
   };
+  const parseVietnamDateTime = (value) => new Date(`${value}:00+07:00`);
 
   const bindRecruitmentDecisionValidation = (candidate) => {
     const decision = candidate.querySelector('input[name="decision"]')?.value;
@@ -299,7 +309,7 @@ document.addEventListener("DOMContentLoaded", () => {
           [scheduleInput, modeInput, locationInput, noteInput].forEach((field) => {
             field?.setCustomValidity("");
           });
-          const selectedAt = scheduleInput.value ? new Date(scheduleInput.value) : null;
+          const selectedAt = scheduleInput.value ? parseVietnamDateTime(scheduleInput.value) : null;
           if (!scheduleInput.value || !selectedAt || Number.isNaN(selectedAt.getTime())) {
             event.preventDefault();
             scheduleInput.setCustomValidity("Vui lòng chọn ngày giờ hợp lệ.");
