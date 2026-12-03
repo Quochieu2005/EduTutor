@@ -21,6 +21,7 @@ from accounts.documents import (
     Admin, Parent, Student, User, UserEmailVerificationToken, UserPasswordResetToken,
 )
 from accounts.email_registry import assert_email_available, email_owners
+from tutors.documents import Tutor, TutorPasswordResetToken
 
 
 class SocialTokenError(ValueError):
@@ -474,47 +475,43 @@ def refresh_token_pair(refresh_token):
     return token_pair_for(user)
 
 
-def request_user_password_reset(email):
-    """Create and email a single-use five-minute link without exposing accounts."""
-    email = email.strip().lower()
-    user = User.objects(email=email).first()
-    if user is None:
-        return False
-
+def _send_password_reset_email(*, account, token_model, ref_field, greeting_name):
+    """Shared by User and Tutor: create and email a single-use five-minute link."""
     now = datetime.now(timezone.utc)
+    account_model = type(account)
     # Atomic, shared across workers: concurrent requests cannot all pass a
     # read-then-write cooldown, even when Redis is unavailable.
-    reserved = User.objects(
-        Q(password_reset_after=None) | Q(password_reset_after__lte=now), id=user.id,
+    reserved = account_model.objects(
+        Q(password_reset_after=None) | Q(password_reset_after__lte=now), id=account.id,
     ).modify(set__password_reset_after=now + timedelta(seconds=settings.PASSWORD_RESET_RESEND_SECONDS))
     if reserved is None:
         return False
-    sent_last_hour = UserPasswordResetToken.objects(
-        user=user, created_at__gt=now - timedelta(hours=1),
+    sent_last_hour = token_model.objects(
+        **{ref_field: account}, created_at__gt=now - timedelta(hours=1),
     ).count()
     if sent_last_hour >= settings.PASSWORD_RESET_EMAILS_PER_HOUR:
         return False
 
     raw_token = secrets.token_urlsafe(32)
-    reset_token = UserPasswordResetToken(
-        user=user,
-        token_version=user.token_version or 1,
-        token_digest=_reset_token_digest(raw_token),
-        expires_at=now + timedelta(seconds=settings.PASSWORD_RESET_TOKEN_TTL_SECONDS),
-    ).save()
+    reset_token = token_model(**{
+        ref_field: account,
+        'token_version': account.token_version or 1,
+        'token_digest': _reset_token_digest(raw_token),
+        'expires_at': now + timedelta(seconds=settings.PASSWORD_RESET_TOKEN_TTL_SECONDS),
+    }).save()
     reset_url = f'{settings.FRONTEND_URL}/reset-password?token={raw_token}'
     try:
         sent = send_mail(
             subject='Đặt lại mật khẩu EduTutor',
             message=(
-                f'Xin chào {user.username},\n\n'
+                f'Xin chào {greeting_name},\n\n'
                 'Nhấn vào liên kết dưới đây để đặt mật khẩu mới:\n'
                 f'{reset_url}\n\n'
                 'Liên kết chỉ có hiệu lực trong 5 phút và chỉ sử dụng được một lần.\n'
                 'Nếu bạn không yêu cầu đổi mật khẩu, hãy bỏ qua email này.'
             ),
             from_email=settings.DEFAULT_FROM_EMAIL,
-            recipient_list=[user.email],
+            recipient_list=[account.email],
             fail_silently=False,
             connection=get_connection(timeout=min(settings.EMAIL_TIMEOUT, 8)),
         )
@@ -525,22 +522,56 @@ def request_user_password_reset(email):
         # delivered link just because this email failed to send.
         reset_token.update(set__is_used=True, set__used_at=now)
         raise
-    UserPasswordResetToken.objects(user=user, is_used=False, id__ne=reset_token.id).update(
+    token_model.objects(**{ref_field: account}, is_used=False, id__ne=reset_token.id).update(
         set__is_used=True, set__used_at=now,
     )
     return True
 
 
+def request_user_password_reset(email):
+    """Email a single-use five-minute reset link without exposing which accounts exist.
+
+    Checks the User collection (students/parents) first, then Tutor, since both
+    share one public forgot-password form and endpoint.
+    """
+    email = email.strip().lower()
+    user = User.objects(email=email).first()
+    if user is not None:
+        return _send_password_reset_email(
+            account=user, token_model=UserPasswordResetToken, ref_field='user',
+            greeting_name=user.username,
+        )
+    tutor = Tutor.objects(email=email).first()
+    if tutor is not None:
+        return _send_password_reset_email(
+            account=tutor, token_model=TutorPasswordResetToken, ref_field='tutor',
+            greeting_name=tutor.name,
+        )
+    return False
+
+
 def reset_user_password(*, raw_token, new_password):
-    """Atomically claim a reset token, change bcrypt password, and revoke old JWTs."""
+    """Atomically claim a reset token, change bcrypt password, and revoke old JWTs.
+
+    The link is shared between User and Tutor accounts: whichever collection
+    holds a live token for this digest owns the reset.
+    """
     now = datetime.now(timezone.utc)
+    digest = _reset_token_digest(raw_token)
     available_token = UserPasswordResetToken.objects(
-        token_digest=_reset_token_digest(raw_token),
-        is_used=False,
-        expires_at__gt=now,
+        token_digest=digest, is_used=False, expires_at__gt=now,
     ).first()
-    if available_token is None:
-        raise PasswordResetTokenError('Liên kết không hợp lệ, đã hết hạn hoặc đã được sử dụng.')
+    if available_token is not None:
+        return _finish_user_password_reset(available_token, new_password, now)
+    available_token = TutorPasswordResetToken.objects(
+        token_digest=digest, is_used=False, expires_at__gt=now,
+    ).first()
+    if available_token is not None:
+        return _finish_tutor_password_reset(available_token, new_password, now)
+    raise PasswordResetTokenError('Liên kết không hợp lệ, đã hết hạn hoặc đã được sử dụng.')
+
+
+def _finish_user_password_reset(available_token, new_password, now):
     user = available_token.user
     if user.check_password(new_password):
         raise PasswordResetTokenError('Mật khẩu mới phải khác mật khẩu hiện tại.')
@@ -548,7 +579,6 @@ def reset_user_password(*, raw_token, new_password):
     if expected_version != (user.token_version or 1):
         raise PasswordResetTokenError('Liên kết không còn hiệu lực. Vui lòng yêu cầu liên kết mới.')
     user.set_password(new_password)
-    now = datetime.now(timezone.utc)
     reset_token = UserPasswordResetToken.objects(
         id=available_token.id, is_used=False, expires_at__gt=now,
     ).modify(new=True, set__is_used=True, set__used_at=now)
@@ -568,6 +598,35 @@ def reset_user_password(*, raw_token, new_password):
         set__is_used=True, set__used_at=now,
     )
     return user
+
+
+def _finish_tutor_password_reset(available_token, new_password, now):
+    tutor = available_token.tutor
+    if tutor.check_password(new_password):
+        raise PasswordResetTokenError('Mật khẩu mới phải khác mật khẩu hiện tại.')
+    expected_version = available_token.token_version or 1
+    if expected_version != (tutor.token_version or 1):
+        raise PasswordResetTokenError('Liên kết không còn hiệu lực. Vui lòng yêu cầu liên kết mới.')
+    tutor.set_password(new_password)
+    reset_token = TutorPasswordResetToken.objects(
+        id=available_token.id, is_used=False, expires_at__gt=now,
+    ).modify(new=True, set__is_used=True, set__used_at=now)
+    if reset_token is None:
+        raise PasswordResetTokenError('Liên kết không hợp lệ, đã hết hạn hoặc đã được sử dụng.')
+    version_query = Q(token_version=expected_version)
+    if expected_version == 1:
+        version_query |= Q(token_version__exists=False)
+    updated = Tutor.objects(version_query, id=tutor.id).update_one(
+        set__password_hash=tutor.password_hash, set__token_version=expected_version + 1,
+        set__must_change_password=False,
+    )
+    if not updated:
+        raise PasswordResetTokenError('Mật khẩu vừa được thay đổi. Vui lòng yêu cầu liên kết mới.')
+    tutor.token_version = expected_version + 1
+    TutorPasswordResetToken.objects(tutor=tutor, is_used=False).update(
+        set__is_used=True, set__used_at=now,
+    )
+    return tutor
 
 
 def request_email_verification(user):

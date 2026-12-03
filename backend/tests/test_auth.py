@@ -105,6 +105,29 @@ class RegistrationVerificationTests(MongoTestCase):
         login = self.client.post(API + 'login/', {'email': 'reset@example.com', 'password': 'NewPass1!xx'}, format='json')
         self.assertEqual(login.status_code, 200)
 
+    def test_a_tutor_can_reset_their_own_password_through_the_same_public_link(self):
+        from api.v1.tutors.services import login_tutor
+
+        tutor = Tutor(slug='gs-reset', name='GS Reset', email='tutor-reset@example.com', teaching_mode='online')
+        tutor.set_password(PASSWORD)
+        tutor.must_change_password = True
+        tutor.save()
+        request_user_password_reset('tutor-reset@example.com')
+        self.assertEqual(len(mail.outbox), 1)
+        reset_user_password(raw_token=token_from_last_mail(), new_password='NewPass1!xx')
+        refreshed = Tutor.objects(email='tutor-reset@example.com').first()
+        self.assertFalse(refreshed.must_change_password, 'setting a real password clears the forced-change flag')
+        self.assertEqual(login_tutor(email='tutor-reset@example.com', password='NewPass1!xx').email, 'tutor-reset@example.com')
+
+    def test_an_unknown_email_gives_the_same_silent_result_as_a_real_tutor(self):
+        tutor = Tutor(slug='gs-silent', name='GS Silent', email='tutor-silent@example.com', teaching_mode='online')
+        tutor.set_password(PASSWORD)
+        tutor.save()
+        self.assertFalse(request_user_password_reset('ghost@example.com'))
+        self.assertEqual(len(mail.outbox), 0)
+        self.assertTrue(request_user_password_reset('tutor-silent@example.com'))
+        self.assertEqual(len(mail.outbox), 1)
+
     def test_register_is_limited_per_email_even_with_a_forged_forwarded_header(self):
         codes = [
             self.client.post(API + 'register/', {
