@@ -286,3 +286,40 @@ class LessonCompletionTests(MongoTestCase):
         from lessons.documents import LearningRequest
         self.assertEqual(LearningRequest.objects(id=self.request.id).first().status, 'completed')
         self.assertEqual(self.complete().status_code, 403)  # nothing left to update
+
+
+class ClassApplicationDecisionTests(MongoTestCase):
+    def test_only_one_applicant_can_be_accepted_even_with_a_stale_posting(self):
+        from accounts.documents import User
+        from api.v1.accounts.services import register_user, token_pair_for
+        from tutors.documents import JobApplication
+        user = register_user(username='p', email='p@example.com', password=PASSWORD)
+        User.objects(id=user.id).update(set__email_verified=True)
+        student = Student(slug='p', name='P', email='p@example.com').save()
+        subject = Subject(slug='m', name='M', status=1).save()
+        job = JobPosting(slug='j', posted_by_type='student', posted_by_id=int(student.id), subject=subject,
+                         title='t', description='d', teaching_mode='online').save()
+        first = JobApplication(job_posting=job, tutor=make_tutor('t1', 't1@example.com')).save()
+        second = JobApplication(job_posting=job, tutor=make_tutor('t2', 't2@example.com')).save()
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION='Bearer ' + token_pair_for(User.objects(id=user.id).first())['access'])
+
+        def accept(application):
+            return client.patch(f'/api/v1/tutors/jobs/requests/mine/applications/{application.id}/',
+                                {'status': 'accepted'}, format='json')
+
+        # A rival request closes the posting between this request's "is it open?"
+        # check and its own write; the atomic claim must catch that.
+        from api.v1.tutors import views as tutor_views
+        original = tutor_views._student_for_job_owner
+
+        def rival_wins(posting):
+            accept_first = JobApplication.objects(id=first.id)
+            accept_first.update(set__status='accepted')
+            JobPosting.objects(id=posting.id).update(set__status='closed')
+            return original(posting)
+
+        with mock.patch.object(tutor_views, '_student_for_job_owner', side_effect=rival_wins):
+            self.assertEqual(accept(second).status_code, 409)
+        self.assertEqual(accept(first).status_code, 409)  # already handled
+        self.assertEqual(JobApplication.objects(job_posting=job, status='accepted').count(), 1)

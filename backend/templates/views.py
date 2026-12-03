@@ -1414,6 +1414,10 @@ def blog_category_delete(request, slug):
     category = BlogCategory.objects(slug=slug).first()
     if category is None:
         return JsonResponse({'ok': False, 'message': 'Không tìm thấy danh mục.'}, status=404)
+    # Posts of an inactive category are hidden from the public site. Without a
+    # category they would become visible, so return them to draft first.
+    if category.status == 0:
+        BlogPost.objects(category=category, status='published').update(set__status='draft', unset__published_at=1)
     BlogPost.objects(category=category).update(set__category=None)
     category.delete()
     record_admin_activity(request, 'delete', category)

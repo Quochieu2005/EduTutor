@@ -303,3 +303,47 @@ class BannerLinkTests(MongoTestCase):
             from core.documents import Banner
             Banner.objects.delete()
             self.assertEqual(self.create(good), 1, good)
+
+
+class ReadThroughRegressionTests(MongoTestCase):
+    def boss(self):
+        return self.make_admin('boss@example.com', role=Admin.ROLE_SUPER_ADMIN)
+
+    def test_deleting_a_hidden_blog_category_does_not_publish_its_posts(self):
+        from core.documents import BlogCategory, BlogPost
+        boss = self.boss()
+        hidden = BlogCategory(slug='hidden', name='Ẩn', status=0).save()
+        shown = BlogCategory(slug='shown', name='Hiện', status=1).save()
+        for slug, category in (('a', hidden), ('b', shown)):
+            BlogPost(slug=slug, category=category, admin=boss, title=slug, content='x',
+                     status='published', published_at=datetime.datetime.now(datetime.timezone.utc)).save()
+        client = logged_in(boss)
+        client.post('/admin/management/blog/categories/hidden/delete/')
+        client.post('/admin/management/blog/categories/shown/delete/')
+        self.assertEqual(BlogPost.objects(slug='a').first().status, 'draft')
+        self.assertEqual(BlogPost.objects(slug='b').first().status, 'published')
+
+    def test_a_recurring_range_longer_than_a_year_is_refused_immediately(self):
+        from django.test import RequestFactory
+
+        from core.admin_schedules import _recurrence_dates
+        request = RequestFactory().post('/x', {
+            'session_date': '2030-01-01', 'recurrence_days': ['0'], 'recurrence_end_date': '9999-12-31',
+        })
+        with self.assertRaisesMessage(ValueError, 'tối đa một năm'):
+            _recurrence_dates(request)
+
+    def test_every_recorded_admin_action_has_a_label(self):
+        from pathlib import Path
+
+        from django.conf import settings
+
+        from core.admin_audit import ACTION_LABELS
+        base = Path(settings.BASE_DIR)
+        sources = [base / 'templates' / 'views.py', *base.glob('core/admin_*.py')]
+        recorded = set()
+        for path in sources:
+            for call in re.findall(r"record_admin_activity\(request, ([^,]+(?:else '[a-z_]+')?),", path.read_text(encoding='utf-8')):
+                recorded.update(re.findall(r"'([a-z_]+)'", call))
+        self.assertTrue(recorded)
+        self.assertEqual(recorded - set(ACTION_LABELS), set())

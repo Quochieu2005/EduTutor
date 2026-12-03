@@ -831,12 +831,15 @@ class ClassApplicationCreateView(APIView):
             raise Http404
         if JobApplication.objects(job_posting=job, tutor=tutor).first() is not None:
             return Response({'detail': 'Bạn đã gửi đề nghị cho lớp này.'}, status=409)
-        application = JobApplication(
-            job_posting=job,
-            tutor=tutor,
-            cover_letter=serializer.validated_data.get('cover_letter') or None,
-            status='pending',
-        ).save()
+        try:
+            application = JobApplication(
+                job_posting=job,
+                tutor=tutor,
+                cover_letter=serializer.validated_data.get('cover_letter') or None,
+                status='pending',
+            ).save()
+        except NotUniqueError:
+            return Response({'detail': 'Bạn đã gửi đề nghị cho lớp này.'}, status=409)
         AdminNotification(
             title='Gia sư đề nghị dạy lớp',
             message=f'{tutor.name} đã đề nghị dạy lớp {job.title}.',
@@ -979,11 +982,14 @@ class PostedClassApplicationDecisionView(APIView):
                 return Response({'detail': 'Bài đăng này đã đóng.'}, status=409)
             if _student_for_job_owner(job) is None:
                 return Response({'detail': 'Không tìm thấy hồ sơ học viên để chốt lịch.'}, status=400)
+            # Atomic claim: closing the posting succeeds for one request only,
+            # so two quick clicks cannot accept two different tutors.
+            if not JobPosting.objects(id=job.id, status='open').update(set__status='closed'):
+                return Response({'detail': 'Bài đăng này đã đóng.'}, status=409)
+            job.status = 'closed'
             application.status = 'accepted'
             application.save()
             JobApplication.objects(job_posting=job, status='pending', id__ne=application.id).update(status='rejected')
-            job.status = 'closed'
-            job.save()
             _ensure_class_board_learning_request(job, application)
             try:
                 notification = SystemNotification(
