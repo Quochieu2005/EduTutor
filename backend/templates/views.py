@@ -529,8 +529,15 @@ def _recruitment_field_id(document, field_name):
         return ''
 
 
+def _as_vietnam_time(value):
+    """Mongo returns naive UTC datetimes; attach UTC before converting to GMT+7."""
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(VIETNAM_TIME_ZONE)
+
+
 def _recruitment_date(value):
-    return value.astimezone(timezone.utc).strftime('%d/%m/%Y') if value else '-'
+    return _as_vietnam_time(value).strftime('%d/%m/%Y') if value else '-'
 
 
 def _recruitment_area(job):
@@ -2707,13 +2714,13 @@ def management_page(request, module):
                     ensure_ascii=False,
                 ),
                 'interview_at_value': (
-                    application.interview_at.astimezone(VIETNAM_TIME_ZONE).strftime('%Y-%m-%dT%H:%M')
+                    _as_vietnam_time(application.interview_at).strftime('%Y-%m-%dT%H:%M')
                     if application.interview_at else ''
                 ),
                 'interview_mode': getattr(application, 'interview_mode', None) or '',
                 'interview_location': getattr(application, 'interview_location', None) or '',
                 'trial_at_value': (
-                    application.trial_at.astimezone(VIETNAM_TIME_ZONE).strftime('%Y-%m-%dT%H:%M')
+                    _as_vietnam_time(application.trial_at).strftime('%Y-%m-%dT%H:%M')
                     if application.trial_at else ''
                 ),
                 'trial_mode': (
