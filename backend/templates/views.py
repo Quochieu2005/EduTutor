@@ -782,6 +782,16 @@ def _tutor_application_feedback(application, feedback_type, *, note='', schedule
         location = _tutor_application_event_location(application, event_stage)
         if location:
             body += f'Địa điểm/đường dẫn: {location}\n'
+        if feedback_type == 'trial':
+            trial_subject = _trial_subject_of(application)
+            if trial_subject is not None:
+                body += f'Môn dạy thử: {trial_subject.name}\n'
+            if application.trial_level:
+                body += f'Cấp lớp: {application.trial_level}\n'
+            if application.trial_attendees:
+                body += f'Người tham dự: {application.trial_attendees}\n'
+            if application.trial_topic:
+                body += f'Nội dung/đề bài:\n{application.trial_topic}\n'
     if note:
         body += f'\nGhi chú từ EduTutor:\n{note.strip()}\n'
     body += '\nTrân trọng,\nEduTutor'
@@ -973,6 +983,10 @@ def _recruitment_page_config(module):
                 ('stage', 'Bước'), ('schedule', 'Lịch hẹn'), ('mode', 'Hình thức'),
                 ('location', 'Địa điểm/đường dẫn'), ('reviewer', 'Người phụ trách'), ('status', 'Trạng thái'),
             ] + ([('trial_account', 'Tài khoản dạy thử')] if is_trial_page else []),
+            'trial_subject_choices': (
+                [(int(subject.id), subject.name) for subject in Subject.objects(status=1).order_by('name')]
+                if is_trial_page else []
+            ),
             'statuses': ['Reviewing'],
             'rows': [(
                 item.name, item.email, item.phone,
@@ -2318,6 +2332,21 @@ def tutor_application_schedule(request, application_id):
             application.trial_mode = mode
             application.trial_location = location or None
             application.trial_note = note or None
+            subject_id = request.POST.get('trial_subject_id', '').strip()
+            trial_subject = None
+            if subject_id:
+                trial_subject = Subject.objects(id=int(subject_id), status=1).first() if subject_id.isdigit() else None
+                if trial_subject is None:
+                    raise ValueError('Môn dạy thử không hợp lệ.')
+            trial_level = request.POST.get('trial_level', '').strip()
+            trial_topic = request.POST.get('trial_topic', '').strip()
+            trial_attendees = request.POST.get('trial_attendees', '').strip()
+            if len(trial_level) > 150 or len(trial_topic) > 2000 or len(trial_attendees) > 500:
+                raise ValueError('Cấp lớp tối đa 150, nội dung tối đa 2.000 và người dự tối đa 500 ký tự.')
+            application.trial_subject = trial_subject
+            application.trial_level = trial_level or None
+            application.trial_topic = trial_topic or None
+            application.trial_attendees = trial_attendees or None
             feedback_type = 'trial'
         application.save()
         if stage == TutorApplication.WORKFLOW_TRIAL:
@@ -2470,6 +2499,13 @@ def _trial_tutor_of(application):
     """Return the application's trial login, or None if absent/dangling."""
     try:
         return application.trial_tutor
+    except DoesNotExist:
+        return None
+
+
+def _trial_subject_of(application):
+    try:
+        return application.trial_subject
     except DoesNotExist:
         return None
 
@@ -2854,6 +2890,10 @@ def management_page(request, module):
                 'onboarding_url': reverse('tutor-application-onboarding', kwargs={'application_id': application_id}),
                 'trial_account_url': reverse('tutor-application-trial-account', kwargs={'application_id': application_id}),
                 'trial_account_ready': bool(application.trial_at),
+                'trial_subject_id': (lambda subject: int(subject.id) if subject else '')(_trial_subject_of(application)),
+                'trial_level': application.trial_level or '',
+                'trial_topic': application.trial_topic or '',
+                'trial_attendees': application.trial_attendees or '',
                 'trial_account_button': (
                     'Gửi lại tài khoản dạy thử' if _trial_tutor_of(application) else 'Cấp tài khoản dạy thử'
                 ),

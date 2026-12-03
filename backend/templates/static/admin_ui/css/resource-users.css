@@ -1217,6 +1217,8 @@ html[data-theme="dark"] .users-status--neutral { background: rgb(71 85 105 / 32%
 }
 
 .recruitment-actions--centered .recruitment-field--when,
+.recruitment-actions--centered .recruitment-field--topic,
+.recruitment-actions--centered .recruitment-field--attendees,
 .recruitment-actions--centered .recruitment-field--note,
 .recruitment-actions--centered > form:first-of-type > button[type="submit"],
 .recruitment-actions--centered > form:first-of-type > input[type="hidden"] {

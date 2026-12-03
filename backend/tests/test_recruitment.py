@@ -321,7 +321,7 @@ class CloudinaryCleanupTests(MongoTestCase):
         destroy.assert_not_called()
 
 
-class TrialAccountTests(RecruitmentFlowCase):
+class TrialCase(RecruitmentFlowCase):
     def issue(self):
         return self.post('trial-account')
 
@@ -345,6 +345,8 @@ class TrialAccountTests(RecruitmentFlowCase):
         import re
         return re.search(r'Mật khẩu tạm thời: (\S+)', mail.outbox[-1].body).group(1)
 
+
+class TrialAccountTests(TrialCase):
     def test_the_trials_page_offers_to_issue_then_to_resend_the_account(self):
         self.to_trial_stage()
         page = self.client.get('/admin/management/tutor-trials/').content.decode()
@@ -502,3 +504,60 @@ class TrialAccountTests(RecruitmentFlowCase):
         response = self.client.post(f'/admin/management/tutors/{tutor.slug}/toggle-status/')
         self.assertEqual(response.status_code, 409)
         self.assertEqual(self.trial_tutor().status, Tutor.STATUS_TRIAL)
+
+
+class TrialSessionAssignmentTests(TrialCase):
+    def setUp(self):
+        super().setUp()
+        from tutors.documents import Subject
+
+        self.subject = Subject(slug='toan', name='Toán', status=1).save()
+
+    def assign(self, **overrides):
+        data = {
+            'stage': 'trial', 'scheduled_at': FUTURE, 'mode': 'online', 'location': 'https://meet.example/t',
+            'trial_subject_id': str(self.subject.id), 'trial_level': 'Lớp 9',
+            'trial_topic': 'Dạy phương trình bậc hai', 'trial_attendees': 'Hội đồng EduTutor',
+        }
+        data.update(overrides)
+        return self.post('schedule', data)
+
+    def test_the_trial_schedule_stores_subject_level_topic_and_attendees(self):
+        self.pass_interview()
+        mail.outbox.clear()
+        self.assign()
+        application = self.fresh()
+        self.assertEqual(application.trial_subject.id, self.subject.id)
+        self.assertEqual((application.trial_level, application.trial_attendees), ('Lớp 9', 'Hội đồng EduTutor'))
+        body = mail.outbox[0].body
+        for text in ('Toán', 'Lớp 9', 'Hội đồng EduTutor', 'phương trình bậc hai'):
+            self.assertIn(text, body)
+
+    def test_an_unknown_subject_is_refused_and_nothing_is_scheduled(self):
+        self.pass_interview()
+        self.assign(trial_subject_id='999999')
+        self.assertIsNone(self.fresh().trial_at)
+
+    def test_the_trial_account_sees_its_assigned_session_read_only(self):
+        self.pass_interview()
+        self.assign()
+        self.issue()
+        tutor = self.trial_tutor()
+        Tutor.objects(id=tutor.id).update(set__must_change_password=False)
+        data = self.client_for(self.trial_tutor()).get('/api/v1/tutors/auth/trial-session/').json()
+        self.assertEqual((data['subject'], data['level'], data['attendees']), ('Toán', 'Lớp 9', 'Hội đồng EduTutor'))
+        self.assertEqual(data['topic'], 'Dạy phương trình bậc hai')
+        self.assertTrue(data['scheduled_at'].endswith('+00:00'))
+
+    def test_a_regular_tutor_has_no_trial_session(self):
+        real = Tutor(slug='real', name='Thật', email='real@example.com', teaching_mode='online',
+                     must_change_password=False).save()
+        self.assertEqual(self.client_for(real).get('/api/v1/tutors/auth/trial-session/').status_code, 404)
+
+    def test_the_trials_page_lists_subjects_and_prefills_the_saved_assignment(self):
+        self.pass_interview()
+        self.assign()
+        page = self.client.get('/admin/management/tutor-trials/').content.decode()
+        self.assertIn('name="trial_subject_id"', page)
+        self.assertIn('value="Lớp 9"', page)
+        self.assertIn('Dạy phương trình bậc hai', page)

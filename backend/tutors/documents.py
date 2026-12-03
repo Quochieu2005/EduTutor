@@ -330,6 +330,12 @@ class TutorApplication(TimestampedDocument):
     # Limited login issued for the trial round; replaced by the real account
     # at onboarding, discarded when the candidate fails or the record is deleted.
     trial_tutor = ReferenceField('Tutor', null=True, db_field='trial_tutor_id')
+    # What the candidate teaches in the trial round: shown read-only in their
+    # limited portal. The attendees are free text, never real student accounts.
+    trial_subject = ReferenceField('Subject', null=True, db_field='trial_subject_id')
+    trial_level = StringField(max_length=150, null=True)
+    trial_topic = StringField(max_length=2000, null=True)
+    trial_attendees = StringField(max_length=500, null=True)
     feedback_sent_at = DateTimeField(null=True)
     last_feedback_type = StringField(null=True, max_length=50)
     meta = {

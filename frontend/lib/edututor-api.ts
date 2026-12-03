@@ -47,6 +47,18 @@ export type Subject = {
 export type Province = { id: number; slug: string; name: string; code?: string | null };
 export type Ward = { id: number; slug: string; name: string; code?: string | null; type: string };
 export type TutorAvailability = { tutor: { id: number; slug: string; name: string }; slots: Array<{ weekday: number; period: "morning" | "afternoon" | "evening" }> };
+export type TutorTrialSession = {
+  scheduled_at: string | null;
+  mode: "online" | "offline" | null;
+  location: string | null;
+  note: string | null;
+  subject: string | null;
+  level: string | null;
+  topic: string | null;
+  attendees: string | null;
+  expires_at: string | null;
+};
+
 export type TutorSubjectChangeRequest = {
   id: number;
   subject: { id: number; slug: string; name: string };
@@ -258,6 +270,7 @@ export const edututorApi = {
   },
   async myTutorAvailability() { return dedupedApiGet<TutorAvailability>("/v1/tutors/me/availability/"); },
   async updateMyTutorAvailability(slots: TutorAvailability["slots"]) { return (await api.put<TutorAvailability>("/v1/tutors/me/availability/", { slots })).data; },
+  async tutorTrialSession() { return dedupedApiGet<TutorTrialSession>("/v1/tutors/auth/trial-session/"); },
   async tutorSubjectChangeRequests() { return dedupedApiGet<Array<TutorSubjectChangeRequest>>("/v1/tutors/auth/subject-change-requests/"); },
   async requestTutorSubjectChange(payload: { subject_id: number; action: "add" | "remove" | "update_price"; level?: string; price_per_hour?: number | null; note?: string }) {
     return (await api.post<TutorSubjectChangeRequest>(

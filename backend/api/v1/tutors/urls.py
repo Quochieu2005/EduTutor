@@ -5,7 +5,7 @@ from .views import (
     PostedClassApplicationDecisionView, MyTutorAvailabilityView, RecruitmentJobDetailView,
     RecruitmentJobListView, TutorApplicationCreateView, TutorAvailabilityView,
     TutorChangePasswordView, TutorLoginView, TutorMeView, TutorRefreshView,
-    TutorProfileView, TutorSubjectChangeRequestView,
+    TutorProfileView, TutorSubjectChangeRequestView, TutorTrialSessionView,
     PublicTutorDetailView, PublicTutorListView, TutorRequestCreateView,
 )
 
@@ -16,6 +16,7 @@ urlpatterns = [
     path('auth/profile/', TutorProfileView.as_view(), name='api-tutor-profile'),
     path('auth/change-password/', TutorChangePasswordView.as_view(), name='api-tutor-change-password'),
     path('auth/subject-change-requests/', TutorSubjectChangeRequestView.as_view(), name='api-tutor-subject-change-requests'),
+    path('auth/trial-session/', TutorTrialSessionView.as_view(), name='api-tutor-trial-session'),
     path('jobs/', RecruitmentJobListView.as_view(), name='api-recruitment-job-list'),
     path('jobs/<slug:slug>/', RecruitmentJobDetailView.as_view(), name='api-recruitment-job-detail'),
     path('jobs/<slug:slug>/apply/', ClassApplicationCreateView.as_view(), name='api-class-application-create'),
