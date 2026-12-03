@@ -72,6 +72,9 @@ def tutor_subject_change_requests(request):
     changes = TutorSubjectChangeRequest.objects(status=requested_status).order_by('-created_at', '-id').select_related()
     rows = []
     for change in changes:
+        # A deleted tutor/subject leaves a dangling reference; skip it instead of crashing the page.
+        if not (hasattr(change.tutor, 'name') and hasattr(change.subject, 'name')):
+            continue
         rows.append({
             'change': change,
             'action_label': {'add': 'Thêm môn', 'remove': 'Gỡ môn', 'update_price': 'Đổi học phí'}.get(change.action, change.action),

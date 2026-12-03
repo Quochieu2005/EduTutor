@@ -214,7 +214,7 @@ class TutorSubjectChangeRequest(TimestampedDocument):
     STATUS_APPROVED = 'approved'
     STATUS_REJECTED = 'rejected'
 
-    tutor = ReferenceField(Tutor, required=True, db_field='tutor_id')
+    tutor = ReferenceField(Tutor, required=True, reverse_delete_rule=CASCADE, db_field='tutor_id')
     subject = ReferenceField(Subject, required=True, db_field='subject_id')
     action = StringField(required=True, choices=(ACTION_ADD, ACTION_REMOVE, ACTION_UPDATE_PRICE))
     level = StringField(max_length=150, null=True)
