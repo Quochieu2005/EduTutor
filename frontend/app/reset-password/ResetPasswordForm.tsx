@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "@/components/AppLink";
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { EyeInvisibleOutlined, EyeOutlined } from "@ant-design/icons";
 import { recoveryError, resetPassword } from "@/lib/password-reset-api";
 import { toast } from "@/lib/toast";
@@ -35,16 +35,46 @@ function PasswordInput({ label, value, onChange }: { label: string; value: strin
   );
 }
 
+const LINK_LIFETIME_SECONDS = 5 * 60;
+
+// Counts down from when this link was first opened in this tab; a refresh keeps the same deadline.
+function useLinkCountdown(token: string) {
+  const [remaining, setRemaining] = useState<number | null>(null);
+  useEffect(() => {
+    if (!token) return;
+    const key = `reset-link-opened:${token.slice(0, 32)}`;
+    let openedAt = Number(sessionStorage.getItem(key));
+    if (!openedAt) {
+      openedAt = Date.now();
+      sessionStorage.setItem(key, String(openedAt));
+    }
+    const tick = () => setRemaining(Math.max(0, LINK_LIFETIME_SECONDS - Math.floor((Date.now() - openedAt) / 1000)));
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [token]);
+  return remaining;
+}
+
+function CountdownBadge({ remaining }: { remaining: number | null }) {
+  if (remaining === null) return <>Hiệu lực 5 phút</>;
+  if (remaining === 0) return <>Liên kết đã hết hạn</>;
+  const clock = `${String(Math.floor(remaining / 60)).padStart(2, "0")}:${String(remaining % 60).padStart(2, "0")}`;
+  return <>Còn hiệu lực <span className="tabular-nums">{clock}</span></>;
+}
+
 export function ResetPasswordForm({ token }: { token: string }) {
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState(token ? "" : "Liên kết đặt lại mật khẩu không hợp lệ.");
   const [loading, setLoading] = useState(false);
+  const remaining = useLinkCountdown(token);
+  const expired = remaining === 0;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (loading) return;
+    if (loading || expired) return;
     if (password !== confirmation) {
       setError("Mật khẩu xác nhận không trùng khớp.");
       toast.error("Mật khẩu xác nhận không trùng khớp.");
@@ -68,8 +98,12 @@ export function ResetPasswordForm({ token }: { token: string }) {
   return (
     <main className="grid min-h-screen place-items-center bg-slate-50 px-4 py-10">
       <section className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-7 shadow-md sm:p-9">
-        <div className="inline-flex rounded-full bg-blue-50 px-3 py-1 text-sm font-semibold text-blue-700">
-          Hiệu lực 5 phút
+        <div
+          className={`inline-flex rounded-full px-3 py-1 text-sm font-semibold ${
+            expired ? "bg-red-50 text-red-700" : remaining !== null && remaining <= 60 ? "bg-amber-50 text-amber-700" : "bg-blue-50 text-blue-700"
+          }`}
+        >
+          {message ? "Đã đổi mật khẩu" : <CountdownBadge remaining={remaining} />}
         </div>
         <h1 className="mt-5 text-2xl font-bold tracking-tight text-slate-950">Tạo mật khẩu mới</h1>
         <p className="mt-2 text-sm leading-6 text-slate-600">Mật khẩu cần ít nhất 8 ký tự và hai ô phải trùng nhau.</p>
@@ -88,7 +122,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
             {error && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
             <button
               type="submit"
-              disabled={loading || !token}
+              disabled={loading || !token || expired}
               className="w-full rounded-xl bg-blue-600 px-4 py-3 font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {loading ? "Đang cập nhật…" : "Đổi mật khẩu"}
