@@ -76,6 +76,10 @@ def tutor_subject_change_requests(request):
             'change': change,
             'action_label': {'add': 'Thêm môn', 'remove': 'Gỡ môn', 'update_price': 'Đổi học phí'}.get(change.action, change.action),
             'created_at': _format_vietnam_time(change.created_at),
+            'price_label': (
+                f'{change.price_per_hour:,}'.replace(',', '.') + ' VNĐ/giờ'
+                if change.price_per_hour is not None else '—'
+            ),
         })
     return render(request, 'admin/tutor_subject_changes/index.html', {
         'page': {
