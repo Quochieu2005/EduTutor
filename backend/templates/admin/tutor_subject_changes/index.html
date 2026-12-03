@@ -60,7 +60,7 @@
 
   .subject-review__table {
     width: 100%;
-    min-width: 980px;
+    min-width: 0;
     border-collapse: collapse;
     color: var(--subject-review-text);
     font-size: 14px;
@@ -85,7 +85,8 @@
   .subject-review__table tbody tr:hover td { background: var(--accent, #f6f8fb); }
   .subject-review__table tbody tr:last-child td { border-bottom: 0; }
   .subject-review__table td small { color: var(--subject-review-subtle); font-size: 12px; }
-  .subject-review__table td:last-child { min-width: 330px; }
+  .subject-review__table td:last-child { width: 300px; min-width: 300px; white-space: normal; }
+  .subject-review__price { font-weight: 600; font-variant-numeric: tabular-nums; }
 
   .subject-review__tag {
     display: inline-flex;
@@ -101,25 +102,23 @@
   }
 
   .subject-review__note {
-    max-width: 270px;
-    overflow: hidden;
+    max-width: 200px;
     color: var(--subject-review-subtle);
     font-size: 13px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
   }
 
   .subject-review__form {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
     gap: 8px;
-    flex-wrap: wrap;
   }
 
   .subject-review__form input {
+    grid-column: 1 / -1;
     box-sizing: border-box;
-    min-width: 220px;
+    width: 100%;
     height: 34px;
     padding: 0 10px;
     border: 1px solid var(--subject-review-border);
@@ -181,7 +180,7 @@
   @media (max-width: 900px) {
     .subject-review__filters { width: 100%; overflow-x: auto; }
     .subject-review__filters a { flex: 0 0 auto; }
-    .subject-review__table { min-width: 920px; }
+    .subject-review__table { min-width: 860px; }
   }
 </style>
 {% endblock %}
@@ -208,7 +207,7 @@
           <td><strong>{{ row.change.tutor.name }}</strong><br><small>{{ row.change.tutor.email }}</small></td>
           <td><span class="subject-review__tag">{{ row.action_label }}</span></td>
           <td><strong>{{ row.change.subject.name }}</strong><br><small>{{ row.change.level|default:"Chưa nêu cấp độ" }}</small></td>
-          <td>{% if row.change.price_per_hour is not None %}{{ row.change.price_per_hour }} VNĐ/giờ{% else %}—{% endif %}</td>
+          <td class="subject-review__price">{{ row.price_label }}</td>
           <td class="subject-review__note">{{ row.change.note|default:"—" }}</td>
           <td>{{ row.created_at }}</td>
           <td>
