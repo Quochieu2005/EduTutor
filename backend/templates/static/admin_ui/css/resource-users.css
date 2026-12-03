@@ -1305,3 +1305,24 @@ html[data-theme="dark"] .users-status--neutral { background: rgb(71 85 105 / 32%
 @media (max-width: 520px) {
   .recruitment-actions--centered .recruitment-when { grid-template-columns: 1fr 1fr auto 1fr; }
 }
+
+.recruitment-trial-account { margin: 6px 0 0; }
+
+.recruitment-trial-account button {
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  padding: 6px 9px;
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.recruitment-trial-account button:hover:not(:disabled) {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.recruitment-trial-account button:disabled { cursor: not-allowed; opacity: .55; }

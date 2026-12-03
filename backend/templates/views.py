@@ -23,7 +23,7 @@ from django.urls import reverse
 from django.utils.dateparse import parse_datetime
 from django.utils.crypto import salted_hmac
 from django.utils.text import slugify
-from mongoengine import NotUniqueError, ValidationError
+from mongoengine import DoesNotExist, NotUniqueError, ValidationError
 from mongoengine.connection import ConnectionFailure
 from pymongo.errors import PyMongoError
 
@@ -38,11 +38,13 @@ from accounts.cloudinary_media import (
 )
 from accounts.passwords import check_bcrypt_password
 from accounts.session import admin_session_is_valid, clear_admin_session, client_ip
-from core.documents import AuditLog, Banner, BlogCategory, BlogPost, Complaint, Contact, Payment, SystemNotification
+from core.documents import (
+    AuditLog, Banner, BlogCategory, BlogPost, Complaint, Contact, NotificationDelivery, Payment, SystemNotification,
+)
 from core.admin_audit import activity_logs, record_admin_activity
 from core.admin_query_stats import reference_counts
 from core.admin_classes import classes_page_config
-from core.account_lifecycle import delete_tutor_cascade
+from core.account_lifecycle import delete_tutor_cascade, revoke_auth_tokens
 from core.admin_students import (
     student_delete,
     student_edit,
@@ -970,7 +972,7 @@ def _recruitment_page_config(module):
                 ('candidate', 'Ứng viên'), ('email', 'Email'), ('phone', 'Số điện thoại'),
                 ('stage', 'Bước'), ('schedule', 'Lịch hẹn'), ('mode', 'Hình thức'),
                 ('location', 'Địa điểm/đường dẫn'), ('reviewer', 'Người phụ trách'), ('status', 'Trạng thái'),
-            ],
+            ] + ([('trial_account', 'Tài khoản dạy thử')] if is_trial_page else []),
             'statuses': ['Reviewing'],
             'rows': [(
                 item.name, item.email, item.phone,
@@ -979,7 +981,7 @@ def _recruitment_page_config(module):
                 _tutor_application_mode_label(_tutor_application_event_mode(item)),
                 _tutor_application_event_location(item) or '-',
                 _recruitment_reference_name(item.reviewed_by), _recruitment_status(item.status),
-            ) for item in scheduled],
+            ) + ((_trial_account_label(item),) if is_trial_page else ()) for item in scheduled],
             'records': scheduled,
         }
 
@@ -1784,7 +1786,10 @@ def _tutor_form_values(request, tutor=None):
         raise ValueError('Họ tên, email, môn dạy và khu vực dạy không được để trống.')
     if teaching_mode not in ('online', 'offline', 'both'):
         raise ValueError('Hình thức dạy không hợp lệ.')
-    if status not in Tutor.STATUS_CHOICES:
+    if tutor is not None and tutor.is_trial:
+        # Trial accounts are managed from the recruitment screens only.
+        status = Tutor.STATUS_TRIAL
+    elif status not in (Tutor.STATUS_ACTIVE, Tutor.STATUS_INACTIVE):
         raise ValueError('Trạng thái gia sư chỉ có thể là active hoặc inactive.')
     email_query = Tutor.objects(email=email)
     if tutor:
@@ -2023,6 +2028,11 @@ def tutor_toggle_status(request, slug):
     tutor = Tutor.objects(slug=slug).first()
     if tutor is None:
         return JsonResponse({'ok': False, 'message': 'Không tìm thấy gia sư.'}, status=404)
+    if tutor.is_trial:
+        return JsonResponse({
+            'ok': False,
+            'message': 'Đây là tài khoản dạy thử; hãy xử lý ở bước Dạy thử/Tiếp nhận gia sư.',
+        }, status=409)
 
     tutor.status = (
         Tutor.STATUS_INACTIVE
@@ -2252,6 +2262,7 @@ def tutor_application_delete(request, application_id):
     applicant_name = application.name or 'hồ sơ ứng viên'
     record_admin_activity(request, 'delete', application)
     documents = [application.cv_file, application.id_card_file, application.education_proof_file]
+    _discard_trial_tutor(application)
     application.delete()
     # Files go only after the record is gone; cleanup failures never undo the delete.
     delete_tutor_application_documents([url for url in documents if url])
@@ -2309,6 +2320,8 @@ def tutor_application_schedule(request, application_id):
             application.trial_note = note or None
             feedback_type = 'trial'
         application.save()
+        if stage == TutorApplication.WORKFLOW_TRIAL:
+            _sync_trial_account_expiry(application)
         record_admin_activity(request, 'update', application)
     except (ValueError, ValidationError) as exc:
         return _tutor_application_redirect(request, redirect_module, str(exc), error=True)
@@ -2376,6 +2389,7 @@ def tutor_application_decision(request, application_id):
             redirect_module = 'tutor-onboarding'
             success_message = 'Đã đánh dấu ứng viên đạt dạy thử và chuyển sang Tiếp nhận gia sư. Email đã được gửi.'
         else:
+            _discard_trial_tutor(application)
             application.status = 'rejected'
             application.workflow_stage = TutorApplication.WORKFLOW_COMPLETED
             application.rejected_reason = note or (
@@ -2397,6 +2411,17 @@ def tutor_application_decision(request, application_id):
 def _create_tutor_from_application(application):
     """Create the minimal login account; profile/subject details remain editable."""
     existing = Tutor.objects(email=application.email).first()
+    if existing is not None and existing.is_trial:
+        # Promote the limited trial login to the real tutor account with a
+        # fresh temporary password (the trial password is never reused).
+        temporary_password = _random_tutor_password()
+        existing.status = Tutor.STATUS_ACTIVE
+        existing.trial_expires_at = None
+        existing.set_password(temporary_password)
+        existing.must_change_password = True
+        existing.token_version = (existing.token_version or 1) + 1
+        existing.save()
+        return existing, temporary_password
     if existing is not None:
         return existing, None
     assert_email_available(application.email)
@@ -2435,6 +2460,127 @@ def _send_tutor_credentials_email(tutor, temporary_password):
     ).send(fail_silently=False)
 
 
+TRIAL_ACCOUNT_DAYS = 7
+
+
+def _trial_tutor_of(application):
+    """Return the application's trial login, or None if absent/dangling."""
+    try:
+        return application.trial_tutor
+    except DoesNotExist:
+        return None
+
+
+def _trial_account_label(application):
+    tutor = _trial_tutor_of(application)
+    if tutor is None:
+        return 'Chưa cấp'
+    expires = _as_vietnam_time(tutor.trial_expires_at).strftime('%d/%m/%Y %H:%M') if tutor.trial_expires_at else '-'
+    return f'Hết hạn {expires}' if not tutor.trial_has_expired() else f'Đã hết hạn {expires}'
+
+
+def _sync_trial_account_expiry(application):
+    """Keep the trial login's deadline in step when the trial is rescheduled."""
+    tutor = _trial_tutor_of(application)
+    if tutor is not None and tutor.is_trial and application.trial_at:
+        trial_at = application.trial_at
+        if trial_at.tzinfo is None:
+            trial_at = trial_at.replace(tzinfo=timezone.utc)
+        tutor.trial_expires_at = trial_at + timedelta(days=TRIAL_ACCOUNT_DAYS)
+        tutor.save()
+
+
+def _discard_trial_tutor(application):
+    """Delete the limited trial login and anything it created; True if one was removed."""
+    tutor = _trial_tutor_of(application)
+    application.trial_tutor = None
+    if tutor is None or not tutor.is_trial:
+        return False
+    tutor_id = int(tutor.id)
+    TutorSubject.objects(tutor=tutor).delete()
+    TutorTeachingArea.objects(tutor=tutor).delete()
+    TutorAvailability.objects(tutor=tutor).delete()
+    NotificationDelivery.objects(recipient_type='tutor', recipient_id=tutor_id).delete()
+    revoke_auth_tokens('tutor', tutor_id)
+    avatar_public_id = tutor.avatar_public_id
+    tutor.delete()
+    delete_asset(avatar_public_id)
+    return True
+
+
+def _send_trial_account_email(tutor, temporary_password, trial_at):
+    when = _as_vietnam_time(trial_at).strftime('%H:%M ngày %d/%m/%Y')
+    expires = _as_vietnam_time(tutor.trial_expires_at).strftime('%H:%M ngày %d/%m/%Y')
+    EmailMessage(
+        subject='Tài khoản dạy thử gia sư EduTutor',
+        body=(
+            f'Xin chào {tutor.name},\n\n'
+            f'EduTutor đã cấp tài khoản dạy thử cho buổi dạy thử lúc {when}.\n'
+            f'Email đăng nhập: {tutor.email}\n'
+            f'Mật khẩu tạm thời: {temporary_password}\n\n'
+            'Tài khoản dạy thử có giới hạn: bạn có thể đăng nhập, đổi mật khẩu và hoàn thiện hồ sơ, '
+            'nhưng chưa xuất hiện công khai và chưa nhận lớp hay đề xuất đổi môn.\n'
+            f'Tài khoản tự hết hạn lúc {expires}. Nếu đạt, EduTutor sẽ cấp tài khoản gia sư chính thức.\n\n'
+            'Vui lòng đổi mật khẩu ngay lần đăng nhập đầu tiên. '
+            'Nếu bạn nhận nhiều email, chỉ dùng email mới nhất.\n\n'
+            'Trân trọng,\nEduTutor'
+        ),
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        to=[tutor.email],
+    ).send(fail_silently=False)
+
+
+def tutor_application_trial_account(request, application_id):
+    """Issue (or re-issue) the limited login a candidate uses during the trial round."""
+    if request.method != 'POST':
+        return _tutor_application_redirect(request, 'tutor-trials')
+    try:
+        application = _get_tutor_application(application_id)
+        if application.status != 'reviewing' or _tutor_application_stage(application) != TutorApplication.WORKFLOW_TRIAL:
+            raise ValueError('Chỉ cấp tài khoản dạy thử cho ứng viên đang ở bước Dạy thử.')
+        if application.trial_at is None:
+            raise ValueError('Vui lòng xếp lịch dạy thử trước khi cấp tài khoản.')
+        temporary_password = _random_tutor_password()
+        tutor = _trial_tutor_of(application)
+        created = tutor is None or not tutor.is_trial
+        if created:
+            assert_email_available(application.email)
+            tutor = Tutor(
+                slug=_catalogue_slug(Tutor, application.name, 'tutor'),
+                name=application.name, email=application.email, phone=application.phone or None,
+                teaching_mode='both', status=Tutor.STATUS_TRIAL, is_verified=False,
+            )
+        else:
+            tutor.token_version = (tutor.token_version or 1) + 1
+        tutor.set_password(temporary_password)
+        tutor.must_change_password = True
+        trial_at = application.trial_at
+        if trial_at.tzinfo is None:
+            trial_at = trial_at.replace(tzinfo=timezone.utc)
+        tutor.trial_expires_at = trial_at + timedelta(days=TRIAL_ACCOUNT_DAYS)
+        tutor.save()
+        application.trial_tutor = tutor
+        application.save()
+        record_admin_activity(request, 'create' if created else 'update', tutor)
+    except (ValueError, ValidationError, NotUniqueError) as exc:
+        return _tutor_application_redirect(request, 'tutor-trials', str(exc) or 'Không thể cấp tài khoản dạy thử.', error=True)
+
+    try:
+        _send_trial_account_email(tutor, temporary_password, application.trial_at)
+    except Exception:
+        logger.exception('Could not send trial account credentials: tutor_id=%s', tutor.id)
+        return _tutor_application_redirect(
+            request, 'tutor-trials',
+            'Đã cấp tài khoản dạy thử nhưng chưa gửi được email. Hãy kiểm tra SMTP rồi bấm gửi lại.',
+            warning=True,
+        )
+    return _tutor_application_redirect(
+        request, 'tutor-trials',
+        'Đã cấp tài khoản dạy thử và gửi mật khẩu tạm qua email.' if created
+        else 'Đã gửi lại tài khoản dạy thử với mật khẩu tạm mới.',
+    )
+
+
 def tutor_application_onboarding(request, application_id):
     """Create/link the tutor login and update the final hand-off status."""
     if request.method != 'POST':
@@ -2452,6 +2598,7 @@ def tutor_application_onboarding(request, application_id):
         ):
             tutor, temporary_password = _create_tutor_from_application(application)
             application.onboarded_tutor = tutor
+            application.trial_tutor = None
             application.onboarding_status = 'processing'
             application.workflow_stage = TutorApplication.WORKFLOW_ONBOARDING
             application.save()
@@ -2702,6 +2849,11 @@ def management_page(request, module):
                 'decision_url': reverse('tutor-application-decision', kwargs={'application_id': application_id}),
                 'delete_url': reverse('tutor-application-delete', kwargs={'application_id': application_id}),
                 'onboarding_url': reverse('tutor-application-onboarding', kwargs={'application_id': application_id}),
+                'trial_account_url': reverse('tutor-application-trial-account', kwargs={'application_id': application_id}),
+                'trial_account_ready': bool(application.trial_at),
+                'trial_account_button': (
+                    'Gửi lại tài khoản dạy thử' if _trial_tutor_of(application) else 'Cấp tài khoản dạy thử'
+                ),
                 'approval_url': f"{reverse('management-page', kwargs={'module': 'tutor-approvals'})}?application={application_id}",
                 'cv_url': application.cv_file or '',
                 'id_card_url': application.id_card_file or '',

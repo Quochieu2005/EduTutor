@@ -12,7 +12,7 @@ from mongoengine.queryset.visitor import Q
 from mongoengine import ValidationError
 from mongoengine.errors import NotUniqueError
 from mongoengine.dereference import DeReference
-from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.permissions import AllowAny, BasePermission, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.throttling import SimpleRateThrottle
@@ -742,11 +742,21 @@ def _subject_change_payload(change):
     }
 
 
+class NotTrialTutor(BasePermission):
+    """Trial-round accounts may complete their profile but cannot take work."""
+
+    message = 'Tài khoản dạy thử chưa dùng được tính năng này.'
+
+    def has_permission(self, request, view):
+        tutor = getattr(request.user, 'tutor', None)
+        return tutor is None or not tutor.is_trial
+
+
 class TutorSubjectChangeRequestView(APIView):
     """Tutor subject changes are queued for an administrator to approve."""
 
     authentication_classes = [TutorJWTAuthentication]
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, NotTrialTutor]
 
     @extend_schema(
         tags=['Hồ sơ gia sư'], responses=TutorSubjectChangeRequestResponseSerializer(many=True),
@@ -812,7 +822,7 @@ class TutorSubjectChangeRequestView(APIView):
 
 class ClassApplicationCreateView(APIView):
     authentication_classes = [TutorJWTAuthentication]
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, NotTrialTutor]
     serializer_class = ClassApplicationSerializer
 
     @extend_schema(

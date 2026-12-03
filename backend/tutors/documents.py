@@ -81,7 +81,11 @@ class Tutor(TimestampedDocument):
 
     STATUS_ACTIVE = 'active'
     STATUS_INACTIVE = 'inactive'
-    STATUS_CHOICES = (STATUS_ACTIVE, STATUS_INACTIVE)
+    # A limited account issued to a recruitment candidate for the trial round.
+    # It can sign in until ``trial_expires_at`` but is never public and cannot
+    # take classes; every public query filters on STATUS_ACTIVE so it is hidden.
+    STATUS_TRIAL = 'trial'
+    STATUS_CHOICES = (STATUS_ACTIVE, STATUS_INACTIVE, STATUS_TRIAL)
 
     slug = StringField(required=True, unique=True, max_length=180)
     name = StringField(required=True, max_length=150)
@@ -110,6 +114,7 @@ class Tutor(TimestampedDocument):
     video_url = URLField(max_length=1000, null=True)
     is_verified = BooleanField(default=False)
     status = StringField(required=True, choices=STATUS_CHOICES, default=STATUS_ACTIVE)
+    trial_expires_at = DateTimeField(null=True)
     rating_avg = DecimalField(precision=2, default=0, min_value=0, max_value=5)
     rating_count = IntField(default=0, min_value=0)
     oauth_provider = StringField(choices=('local', 'google', 'facebook', 'clerk'), null=True)
@@ -143,6 +148,24 @@ class Tutor(TimestampedDocument):
 
     def set_password(self, raw_password):
         self.password_hash = make_bcrypt_password(raw_password)
+
+    @property
+    def is_trial(self):
+        return self.status == self.STATUS_TRIAL
+
+    def trial_has_expired(self, now=None):
+        if not self.is_trial or self.trial_expires_at is None:
+            return False
+        expires_at = self.trial_expires_at
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+        return expires_at <= (now or datetime.now(timezone.utc))
+
+    def can_sign_in(self, now=None):
+        """Active tutors, and trial tutors whose trial window is still open."""
+        if self.status == self.STATUS_ACTIVE:
+            return True
+        return self.is_trial and not self.trial_has_expired(now)
 
     def check_password(self, raw_password):
         if is_bcrypt_password(self.password_hash):
@@ -304,6 +327,9 @@ class TutorApplication(TimestampedDocument):
         default='pending',
     )
     onboarded_tutor = ReferenceField('Tutor', null=True, db_field='onboarded_tutor_id')
+    # Limited login issued for the trial round; replaced by the real account
+    # at onboarding, discarded when the candidate fails or the record is deleted.
+    trial_tutor = ReferenceField('Tutor', null=True, db_field='trial_tutor_id')
     feedback_sent_at = DateTimeField(null=True)
     last_feedback_type = StringField(null=True, max_length=50)
     meta = {

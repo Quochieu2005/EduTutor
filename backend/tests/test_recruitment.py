@@ -319,3 +319,175 @@ class CloudinaryCleanupTests(MongoTestCase):
             self.assertEqual(delete_tutor_application_documents(
                 ['https://res.cloudinary.com/demo/raw/upload/v1/Edututor/tutor-applications/a/cv.pdf']), 0)
         destroy.assert_not_called()
+
+
+class TrialAccountTests(RecruitmentFlowCase):
+    def issue(self):
+        return self.post('trial-account')
+
+    def trial_tutor(self):
+        return Tutor.objects(email='candidate@example.com').first()
+
+    def to_trial_stage(self, scheduled=True):
+        self.pass_interview()
+        if scheduled:
+            self.schedule('trial', when=FUTURE)
+
+    def client_for(self, tutor):
+        from rest_framework.test import APIClient
+        from api.v1.tutors.services import tutor_token_pair
+
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION='Bearer ' + tutor_token_pair(tutor)['access'])
+        return client
+
+    def temp_password(self):
+        import re
+        return re.search(r'Mật khẩu tạm thời: (\S+)', mail.outbox[-1].body).group(1)
+
+    def test_the_trials_page_offers_to_issue_then_to_resend_the_account(self):
+        self.to_trial_stage()
+        page = self.client.get('/admin/management/tutor-trials/').content.decode()
+        self.assertIn('Cấp tài khoản dạy thử', page)
+        self.assertIn('Chưa cấp', page)
+        self.issue()
+        page = self.client.get('/admin/management/tutor-trials/').content.decode()
+        self.assertIn('Gửi lại tài khoản dạy thử', page)
+        self.assertIn('Hết hạn', page)
+
+    def test_an_account_needs_the_trial_stage_and_a_scheduled_time(self):
+        self.review()
+        self.issue()
+        self.assertIsNone(self.trial_tutor())
+        self.to_trial_stage(scheduled=False)
+        self.issue()
+        self.assertIsNone(self.trial_tutor())
+
+    def test_issuing_creates_a_limited_account_that_expires_after_the_trial(self):
+        self.to_trial_stage()
+        mail.outbox.clear()
+        self.issue()
+        tutor = self.trial_tutor()
+        self.assertEqual(tutor.status, Tutor.STATUS_TRIAL)
+        self.assertTrue(tutor.must_change_password)
+        self.assertFalse(tutor.is_verified)
+        trial_at = self.fresh().trial_at
+        self.assertEqual(tutor.trial_expires_at, trial_at + timedelta(days=7))
+        self.assertEqual(self.fresh().trial_tutor.id, tutor.id)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn('hết hạn', mail.outbox[0].body)
+
+    def test_the_temporary_password_signs_in_and_the_account_stays_out_of_the_public_directory(self):
+        from api.v1.tutors.services import login_tutor
+        from rest_framework.test import APIClient
+
+        self.to_trial_stage()
+        self.issue()
+        password = self.temp_password()
+        self.assertEqual(login_tutor(email='candidate@example.com', password=password).email, 'candidate@example.com')
+        listing = APIClient().get('/api/v1/tutors/')
+        self.assertEqual(listing.status_code, 200)
+        self.assertNotIn('candidate@example.com', listing.content.decode())
+        self.assertNotIn(self.trial_tutor().slug, listing.content.decode())
+
+    def test_a_trial_account_can_read_its_profile_but_not_take_work(self):
+        self.to_trial_stage()
+        self.issue()
+        tutor = self.trial_tutor()
+        Tutor.objects(id=tutor.id).update(set__must_change_password=False)
+        client = self.client_for(self.trial_tutor())
+        me = client.get('/api/v1/tutors/auth/me/')
+        self.assertEqual(me.status_code, 200)
+        self.assertTrue(me.json()['is_trial'])
+        self.assertEqual(client.patch('/api/v1/tutors/auth/profile/', {'headline': 'Xin chào'}, format='json').status_code, 200)
+        self.assertEqual(client.post('/api/v1/tutors/auth/subject-change-requests/', {
+            'subject_id': 1, 'action': 'add', 'price_per_hour': 100000}, format='json').status_code, 403)
+        self.assertEqual(client.post('/api/v1/tutors/jobs/any-job/apply/', {}, format='json').status_code, 403)
+
+    def test_an_expired_trial_account_can_no_longer_sign_in(self):
+        from api.v1.tutors.services import TutorAuthError, login_tutor
+
+        self.to_trial_stage()
+        self.issue()
+        password = self.temp_password()
+        tutor = self.trial_tutor()
+        client = self.client_for(tutor)
+        Tutor.objects(id=tutor.id).update(set__must_change_password=False)
+        self.assertEqual(client.get('/api/v1/tutors/auth/me/').status_code, 200)
+        Tutor.objects(id=tutor.id).update(set__trial_expires_at=past())
+        with self.assertRaises(TutorAuthError):
+            login_tutor(email='candidate@example.com', password=password)
+        self.assertEqual(client.get('/api/v1/tutors/auth/me/').status_code, 401)
+
+    def test_reissuing_replaces_the_password_and_keeps_one_account(self):
+        from api.v1.tutors.services import TutorAuthError, login_tutor
+
+        self.to_trial_stage()
+        self.issue()
+        first = self.temp_password()
+        self.issue()
+        second = self.temp_password()
+        self.assertNotEqual(first, second)
+        self.assertEqual(Tutor.objects.count(), 1)
+        with self.assertRaises(TutorAuthError):
+            login_tutor(email='candidate@example.com', password=first)
+        self.assertEqual(login_tutor(email='candidate@example.com', password=second).email, 'candidate@example.com')
+
+    def test_rescheduling_the_trial_moves_the_account_deadline(self):
+        self.to_trial_stage()
+        self.issue()
+        first = self.trial_tutor().trial_expires_at
+        self.schedule('trial', when='2999-02-02T10:00')
+        self.assertGreater(self.trial_tutor().trial_expires_at, first)
+
+    def test_an_email_that_already_has_an_account_blocks_issuing(self):
+        self.to_trial_stage()
+        Tutor(slug='real', name='Thật', email='candidate@example.com', teaching_mode='online').save()
+        self.issue()
+        self.assertIsNone(self.fresh().trial_tutor)
+        self.assertEqual(Tutor.objects.count(), 1)
+
+    def test_failing_the_trial_removes_the_trial_account(self):
+        self.to_trial_stage()
+        self.issue()
+        TutorApplication.objects(id=self.application.id).update(set__trial_at=past())
+        self.decide('rejected', 'Chưa đạt buổi dạy thử')
+        self.assertEqual(Tutor.objects.count(), 0)
+        self.assertEqual(self.fresh().status, 'rejected')
+
+    def test_passing_the_trial_and_onboarding_promote_the_same_account(self):
+        from api.v1.tutors.services import TutorAuthError, login_tutor
+
+        self.to_trial_stage()
+        self.issue()
+        trial_password = self.temp_password()
+        trial_id = self.trial_tutor().id
+        TutorApplication.objects(id=self.application.id).update(set__trial_at=past())
+        self.decide('approved')
+        mail.outbox.clear()
+        self.post('onboarding', {'onboarding_status': 'processing', 'action': 'status'})
+        tutor = self.trial_tutor()
+        self.assertEqual(Tutor.objects.count(), 1)
+        self.assertEqual(tutor.id, trial_id)
+        self.assertEqual(tutor.status, Tutor.STATUS_ACTIVE)
+        self.assertIsNone(tutor.trial_expires_at)
+        self.assertEqual(self.fresh().onboarded_tutor.id, trial_id)
+        self.assertIsNone(self.fresh().trial_tutor)
+        with self.assertRaises(TutorAuthError):
+            login_tutor(email='candidate@example.com', password=trial_password)
+        self.assertEqual(login_tutor(email='candidate@example.com', password=self.temp_password()).id, trial_id)
+
+    def test_deleting_the_application_removes_its_trial_account(self):
+        self.to_trial_stage()
+        self.issue()
+        with mock.patch('templates.views.delete_tutor_application_documents'):
+            self.post('delete')
+        self.assertEqual(Tutor.objects.count(), 0)
+
+    def test_the_admin_status_toggle_cannot_turn_a_trial_account_into_a_public_one(self):
+        self.to_trial_stage()
+        self.issue()
+        tutor = self.trial_tutor()
+        response = self.client.post(f'/admin/management/tutors/{tutor.slug}/toggle-status/')
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(self.trial_tutor().status, Tutor.STATUS_TRIAL)
