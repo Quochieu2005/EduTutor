@@ -8,6 +8,7 @@ import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import { edututorApi, type Province, type Subject } from "@/lib/edututor-api";
 import { toast } from "@/lib/toast";
+import { MoneyInput } from "@/components/MoneyInput";
 import { useLiveApiRevision } from "@/lib/use-live-api-revision";
 
 export default function TutorRegisterPage() {
@@ -22,7 +23,7 @@ export default function TutorRegisterPage() {
     city: "",
     teachingMode: "both",
     experience: "3",
-    desiredFee: "200.000đ/buổi",
+    desiredFee: "200000",
     phone: "",
     bio: "",
   });
@@ -103,7 +104,7 @@ export default function TutorRegisterPage() {
           `Khu vực: ${formData.city}`,
           `Hình thức: ${formData.teachingMode}`,
           `Kinh nghiệm: ${formData.experience} năm`,
-          `Học phí mong muốn: ${formData.desiredFee}`,
+          `Học phí mong muốn: ${new Intl.NumberFormat("vi-VN").format(Number(formData.desiredFee))}đ/buổi`,
           "",
           formData.bio,
         ].join("\n")
@@ -334,13 +335,12 @@ export default function TutorRegisterPage() {
                   <label htmlFor="reg-fee" className="block text-xs font-semibold text-gray-700 mb-1">
                     Mức học phí mong muốn / buổi *
                   </label>
-                  <input
+                  <MoneyInput
                     id="reg-fee"
-                    type="text"
                     required
                     value={formData.desiredFee}
-                    onChange={(e) => setFormData({ ...formData, desiredFee: e.target.value })}
-                    placeholder="Ví dụ: 200.000đ/buổi"
+                    onChange={(next) => setFormData({ ...formData, desiredFee: next })}
+                    placeholder="Ví dụ: 200.000"
                     className="w-full p-2.5 rounded-lg border border-gray-200 text-xs text-gray-900 focus:outline-hidden focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                   />
                 </div>
