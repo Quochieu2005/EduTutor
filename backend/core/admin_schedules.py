@@ -233,7 +233,7 @@ def _optional_price(raw_value):
     if not raw_value:
         return None
     try:
-        value = int(raw_value)
+        value = int(raw_value.replace('.', '').replace(',', '').replace(' ', ''))
     except ValueError as exc:
         raise ValueError('Học phí phải là số nguyên không âm.') from exc
     if value < 0:
