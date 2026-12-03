@@ -21,7 +21,6 @@ import {
 } from "@ant-design/icons";
 import {
   type Tutor,
-  type TutorOpenClass,
   getTutorCode,
   getTutorRoleTitle,
   getTutorInstitution,
@@ -37,15 +36,10 @@ import { getAuthSession, promoteAuthSessionToStudent } from "@/lib/auth-session"
 import { toast } from "@/lib/toast";
 import { apiErrorMessage } from "@/lib/api";
 import { useLiveApiRevision } from "@/lib/use-live-api-revision";
-import {
-  addEnrollmentRequest,
-  getEnrollmentRequestsForUser,
-  getTutorPhone,
-} from "@/lib/portal-store";
+import { EDUTUTOR_HOTLINE } from "@/lib/contact";
 
 interface TutorDetailClientProps {
   tutor: Tutor;
-  initialOpenClasses: TutorOpenClass[];
 }
 
 const DAYS = [
@@ -64,15 +58,11 @@ const PERIODS: { key: "morning" | "afternoon" | "evening"; label: "Sáng" | "Chi
   { key: "evening", label: "Tối" },
 ];
 
-export function TutorDetailClient({ tutor, initialOpenClasses }: TutorDetailClientProps) {
+export function TutorDetailClient({ tutor }: TutorDetailClientProps) {
   const apiRevision = useLiveApiRevision();
   const { isSignedIn, user } = useEduUser();
   const { openSignIn } = useEduClerk();
 
-  // State các lớp đang mở & đặt lớp
-  const [openClasses] = useState<TutorOpenClass[]>(initialOpenClasses);
-  const [bookedClassIds, setBookedClassIds] = useState<string[]>([]);
-  const [selectedClass, setSelectedClass] = useState<TutorOpenClass | null>(null);
   const [isPhoneVisible, setIsPhoneVisible] = useState(false);
 
   // Direct CTAs: "Cần tư vấn" & "Mời dạy"
@@ -90,16 +80,6 @@ export function TutorDetailClient({ tutor, initialOpenClasses }: TutorDetailClie
   const [directSuccessMessage, setDirectSuccessMessage] = useState("");
   const [directError, setDirectError] = useState<string | null>(null);
 
-  // Enrollment form for open classes
-  const [enrollmentForm, setEnrollmentForm] = useState({
-    studentName: "",
-    gender: "male" as "male" | "female" | "other",
-    age: "",
-    parentPhone: "",
-    studentPhone: "",
-  });
-  const [bookingNotification, setBookingNotification] = useState<string | null>(null);
-
   // Comments
   const [reviews, setReviews] = useState<TutorReview[]>([]);
   const [questions, setQuestions] = useState<TutorQuestion[]>([]);
@@ -115,17 +95,10 @@ export function TutorDetailClient({ tutor, initialOpenClasses }: TutorDetailClie
   useEffect(() => {
     if (!user) return;
     const initialLoad = window.setTimeout(() => {
-      setEnrollmentForm((current) => ({
-        ...current,
-        studentName: current.studentName || user.fullName || "",
-      }));
       setDirectForm((current) => ({
         ...current,
         parentName: current.parentName || user.fullName || "",
       }));
-      setBookedClassIds(
-        getEnrollmentRequestsForUser(user.id).map((request) => request.classId),
-      );
     }, 0);
     return () => window.clearTimeout(initialLoad);
   }, [user]);
@@ -140,7 +113,6 @@ export function TutorDetailClient({ tutor, initialOpenClasses }: TutorDetailClie
       const name = String(actor.name ?? profile.account?.display_name ?? user.fullName ?? "");
       const phone = String(actor.phone ?? "");
       setDirectForm((current) => ({ ...current, parentName: current.parentName || name, phoneNumber: current.phoneNumber || phone }));
-      setEnrollmentForm((current) => ({ ...current, studentName: current.studentName || name, parentPhone: current.parentPhone || phone, studentPhone: current.studentPhone || phone }));
     }).catch(() => {
       // The form remains usable when profile loading fails.
     });
@@ -280,34 +252,6 @@ export function TutorDetailClient({ tutor, initialOpenClasses }: TutorDetailClie
     }
   };
 
-  const handleEnrollSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedClass || !user) return;
-
-    addEnrollmentRequest({
-      userId: user.id,
-      userEmail: user.primaryEmailAddress?.emailAddress || "",
-      tutorId: tutor.id,
-      tutorName: tutor.name,
-      classId: selectedClass.id,
-      classTitle: selectedClass.title,
-      subject: selectedClass.subject,
-      grade: selectedClass.grade,
-      teachingMode: selectedClass.teachingMode,
-      schedule: selectedClass.schedule,
-      address: tutor.location,
-      studentName: enrollmentForm.studentName,
-      gender: enrollmentForm.gender,
-      age: Number(enrollmentForm.age) || 12,
-      parentPhone: enrollmentForm.parentPhone,
-      studentPhone: enrollmentForm.studentPhone,
-    });
-
-    setBookedClassIds((prev) => [...prev, selectedClass.id]);
-    setSelectedClass(null);
-    setBookingNotification(`Đăng ký thành công lớp "${selectedClass.title}".`);
-  };
-
   const handleAddQuestion = async (e: React.FormEvent) => {
     e.preventDefault();
     if (getAuthSession()?.actorType === "tutor") {
@@ -357,22 +301,6 @@ export function TutorDetailClient({ tutor, initialOpenClasses }: TutorDetailClie
           </ol>
         </nav>
 
-        {bookingNotification && (
-          <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center justify-between">
-            <span className="flex items-center gap-2">
-              <CheckCircleFilled className="text-emerald-600" />
-              <span>{bookingNotification}</span>
-            </span>
-            <button
-              type="button"
-              onClick={() => setBookingNotification(null)}
-              className="text-emerald-700 hover:text-emerald-900 font-bold"
-            >
-              ✕
-            </button>
-          </div>
-        )}
-
         {/* 1. HỒ SƠ CHI TIẾT GIA SƯ 2 CỘT (Ảnh 3, 4) */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* CỘT TRÁI: Thông tin cá nhân & Học vấn (lg:col-span-4) */}
@@ -415,7 +343,7 @@ export function TutorDetailClient({ tutor, initialOpenClasses }: TutorDetailClie
                   className="w-full py-2.5 px-4 rounded-xl border border-blue-200 bg-blue-50/70 text-blue-700 font-bold text-xs hover:bg-blue-100 transition-colors flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <PhoneOutlined />
-                  <span>{isPhoneVisible ? `Hotline EduTutor: ${getTutorPhone(tutor.id)}` : "Hiển thị số liên hệ"}</span>
+                  <span>{isPhoneVisible ? `Hotline EduTutor: ${EDUTUTOR_HOTLINE}` : "Hiển thị số liên hệ"}</span>
                 </button>
               </div>
             </div>
@@ -624,108 +552,6 @@ export function TutorDetailClient({ tutor, initialOpenClasses }: TutorDetailClie
             </div>
           </div>
         </div>
-
-        {/* 2. CÁC LỚP ĐANG MỞ CỦA GIA SƯ */}
-        {openClasses.length > 0 && (
-          <section className="bg-white rounded-3xl p-6 sm:p-8 shadow-xs border border-slate-200 space-y-6">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-              <div>
-                <h2 className="text-xl font-bold text-slate-900">Các lớp đang mở của gia sư</h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Đăng ký trực tiếp để được giữ chỗ và nhận tư vấn xếp lịch học
-                </p>
-              </div>
-              <span className="text-xs font-semibold px-2.5 py-1 bg-blue-50 text-blue-700 rounded-full border border-blue-200">
-                {openClasses.length} lớp
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {openClasses.map((cls) => {
-                const availableSlots = Math.max(0, cls.capacity - cls.enrolled);
-                const isBooked = bookedClassIds.includes(cls.id);
-                const isSoldOut = availableSlots === 0;
-
-                return (
-                  <div
-                    key={cls.id}
-                    className="p-5 rounded-2xl border border-slate-200 bg-white hover:border-blue-300 hover:shadow-xs transition-all flex flex-col justify-between space-y-4"
-                  >
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-md">
-                          {cls.subject} • {cls.grade}
-                        </span>
-                        {isSoldOut ? (
-                          <span className="text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full">
-                            Hết slot
-                          </span>
-                        ) : (
-                          <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-                            Còn {availableSlots} slot
-                          </span>
-                        )}
-                      </div>
-
-                      <h3 className="font-bold text-slate-900 text-sm leading-snug">{cls.title}</h3>
-
-                      <div className="grid grid-cols-2 gap-2 text-xs text-slate-600 bg-slate-50 p-3 rounded-xl border border-slate-100">
-                        <div>
-                          <span className="text-slate-400 block text-[11px]">Hình thức:</span>
-                          <span className="font-semibold text-slate-800">
-                            {cls.teachingMode === "online" ? "Online" : "Trực tiếp"}
-                          </span>
-                        </div>
-                        <div>
-                          <span className="text-slate-400 block text-[11px]">Lịch học:</span>
-                          <span className="font-semibold text-slate-800">{cls.schedule}</span>
-                        </div>
-                        <div>
-                          <span className="text-slate-400 block text-[11px]">Học phí:</span>
-                          <span className="font-bold text-blue-600">{cls.fee}</span>
-                        </div>
-                        <div>
-                          <span className="text-slate-400 block text-[11px]">Sĩ số:</span>
-                          <span className="font-semibold text-slate-800">
-                            {cls.enrolled}/{cls.capacity} học viên
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div>
-                      {isBooked ? (
-                        <button
-                          type="button"
-                          disabled
-                          className="w-full py-2.5 px-4 text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl cursor-not-allowed flex items-center justify-center gap-1.5"
-                        >
-                          <CheckCircleFilled />
-                          <span>Đã gửi đăng ký</span>
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={isSoldOut}
-                          onClick={() => {
-                            if (!isSignedIn) {
-                              openSignIn();
-                              return;
-                            }
-                            setSelectedClass(cls);
-                          }}
-                          className="w-full py-2.5 px-4 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition-colors cursor-pointer disabled:opacity-50"
-                        >
-                          Đăng ký học lớp này
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        )}
 
         {/* 3. ĐÁNH GIÁ VÀ HỎI ĐÁP THEO TỪNG GIA SƯ */}
         <section ref={setFeedbackSection} aria-labelledby="reviews-heading" className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8">
@@ -977,68 +803,6 @@ export function TutorDetailClient({ tutor, initialOpenClasses }: TutorDetailClie
           </div>
         )}
 
-        {/* MODAL ĐĂNG KÝ LỚP MỞ */}
-        {selectedClass && (
-          <div
-            role="dialog"
-            aria-modal="true"
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
-            onClick={(e) => {
-              if (e.target === e.currentTarget) setSelectedClass(null);
-            }}
-          >
-            <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl p-6 space-y-4">
-              <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                <h3 className="font-bold text-sm text-slate-900">Đăng ký lớp: {selectedClass.title}</h3>
-                <button
-                  type="button"
-                  onClick={() => setSelectedClass(null)}
-                  className="text-slate-400 hover:text-slate-800"
-                >
-                  <CloseOutlined />
-                </button>
-              </div>
-
-              <form onSubmit={handleEnrollSubmit} className="space-y-3 text-xs">
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Tên học sinh:</label>
-                  <input
-                    type="text"
-                    required
-                    value={enrollmentForm.studentName}
-                    onChange={(e) => setEnrollmentForm({ ...enrollmentForm, studentName: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200"
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Số điện thoại phụ huynh:</label>
-                  <input
-                    type="tel"
-                    required
-                    value={enrollmentForm.parentPhone}
-                    onChange={(e) => setEnrollmentForm({ ...enrollmentForm, parentPhone: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200"
-                  />
-                </div>
-                <div className="flex justify-end gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedClass(null)}
-                    className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600"
-                  >
-                    Hủy
-                  </button>
-                  <button
-                    type="submit"
-                    className="px-5 py-2 rounded-xl bg-blue-600 text-white font-bold"
-                  >
-                    Xác nhận đăng ký
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        )}
       </main>
 
   );
