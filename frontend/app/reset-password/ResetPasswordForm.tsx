@@ -2,6 +2,7 @@
 
 import Link from "@/components/AppLink";
 import { FormEvent, useState } from "react";
+import { EyeInvisibleOutlined, EyeOutlined } from "@ant-design/icons";
 import { recoveryError, resetPassword } from "@/lib/password-reset-api";
 import { toast } from "@/lib/toast";
 
@@ -25,9 +26,9 @@ function PasswordInput({ label, value, onChange }: { label: string; value: strin
           type="button"
           onClick={() => setVisible((current) => !current)}
           aria-label={visible ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
-          className="absolute inset-y-0 right-0 px-4 text-lg text-slate-500 hover:text-slate-800"
+          className="absolute inset-y-0 right-0 grid w-12 place-items-center text-lg text-slate-500 hover:text-slate-800"
         >
-          {visible ? "◉" : "◎"}
+          {visible ? <EyeInvisibleOutlined /> : <EyeOutlined />}
         </button>
       </span>
     </label>

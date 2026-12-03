@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 from bson.int64 import Int64
 from mongoengine import (
-    BooleanField, DateTimeField, DecimalField, Document, EmailField, IntField, LongField,
+    BooleanField, CASCADE, DateTimeField, DecimalField, Document, EmailField, IntField, LongField,
     ReferenceField, SequenceField, StringField, URLField,
 )
 
@@ -119,6 +119,7 @@ class Tutor(TimestampedDocument):
     must_change_password = BooleanField(default=True)
     # Incrementing this value revokes all previously issued tutor JWTs.
     token_version = IntField(default=1, min_value=1)
+    password_reset_after = DateTimeField(null=True)
     meta = {'collection': 'tutors', 'indexes': [
         # Only OAuth identities participate in this unique index. Admin-issued
         # tutors use password login and keep both fields null, so they must not
@@ -159,6 +160,33 @@ class Tutor(TimestampedDocument):
             and self.hourly_rate_min > self.hourly_rate_max
         ):
             raise ValueError('hourly_rate_min must not exceed hourly_rate_max.')
+
+
+class TutorPasswordResetToken(BigIntDocument):
+    """One-time password-reset link for a Tutor account.
+
+    Mirrors ``accounts.documents.UserPasswordResetToken`` so the public
+    forgot-password flow can serve both account types through one endpoint.
+    Only a keyed digest is persisted; the raw token exists solely in the email.
+    """
+
+    tutor = ReferenceField(Tutor, required=True, reverse_delete_rule=CASCADE, db_field='tutor_id')
+    token_digest = StringField(required=True, unique=True, max_length=64)
+    token_version = IntField(default=1, min_value=1)
+    is_used = BooleanField(default=False)
+    expires_at = DateTimeField(required=True)
+    used_at = DateTimeField(null=True)
+    created_at = DateTimeField(default=lambda: datetime.now(timezone.utc))
+
+    meta = {
+        'collection': 'tutor_password_reset_tokens',
+        'indexes': [
+            'tutor', 'token_digest', '-created_at', ('tutor', '-created_at'),
+            # Keep expired records for one extra hour so the per-account email
+            # limit remains effective; API validation still expires links at 5m.
+            {'fields': ['expires_at'], 'expireAfterSeconds': 3600},
+        ],
+    }
 
 
 class TutorSubject(BigIntDocument):

@@ -15,7 +15,8 @@ def domain_documents():
     from lessons.documents import LearningRequest, Lesson, Message, Review, TutorQuestion
     from tutors.documents import (
         District, JobApplication, JobPosting, Province, Subject, Tutor, Ward,
-        TutorApplication, TutorAvailability, TutorSubject, TutorSubjectChangeRequest, TutorTeachingArea,
+        TutorApplication, TutorAvailability, TutorPasswordResetToken, TutorSubject,
+        TutorSubjectChangeRequest, TutorTeachingArea,
     )
 
     return (
@@ -24,7 +25,7 @@ def domain_documents():
         Message, TutorQuestion, Payment, PaymentItem, BlogCategory, BlogPost, Complaint, Contact, Banner,
         TutorApplication, JobPosting, JobApplication, AuthToken, Transaction,
         Invoice, AuditLog, SystemNotification, NotificationDelivery, AdminNotification,
-        TutorAvailability, UserPasswordResetToken, UserEmailVerificationToken,
+        TutorAvailability, UserPasswordResetToken, UserEmailVerificationToken, TutorPasswordResetToken,
     )
 
 
