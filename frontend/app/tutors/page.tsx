@@ -166,6 +166,7 @@ function TutorsListContent() {
       } catch {
         if (isCurrent) {
           setTutors([]);
+          setTutorTotalCount(0);
           setTutorsLoadError("Không thể tải danh sách gia sư. Vui lòng thử lại sau.");
         }
       } finally {
@@ -231,36 +232,8 @@ function TutorsListContent() {
     toast.info("Đã xóa toàn bộ bộ lọc.");
   };
 
-  // Filter logic
-  const filteredTutors = useMemo(() => {
-    return tutors.filter((tutor) => {
-      // 1. Môn học đã được API lọc theo subject slug. Không lọc lại bằng
-      // tên hiển thị tại đây vì slug (tin-hoc-van-phong) khác chuỗi có dấu
-      // hiển thị trên card (Tin Học Văn Phòng) và sẽ làm mất kết quả đúng.
-
-      // 2. Cấp học
-      if (paramGrade !== "all") {
-        const requestedGrade = paramGrade as Tutor["gradeLevels"][number];
-        if (!tutor.gradeLevels.includes(requestedGrade)) return false;
-      }
-
-      // 3. Hình thức dạy
-      if (paramMode !== "all") {
-        if (tutor.teachingMode !== "both" && tutor.teachingMode !== paramMode) return false;
-      }
-
-      // 4. Khu vực
-      if (paramCity !== "all") {
-        if (tutor.city !== paramCity && !tutor.location.includes(paramCity)) return false;
-      }
-
-      return true;
-    });
-  }, [tutors, paramGrade, paramMode, paramCity]);
-
   const totalPages = Math.max(1, Math.ceil(tutorTotalCount / pageSize));
   const currentPage = Math.min(totalPages, requestedPage);
-  const paginatedTutors = filteredTutors;
   const changePage = (page: number) => {
     const params = new URLSearchParams(searchParams.toString());
     if (page <= 1) params.delete("page"); else params.set("page", String(page));
@@ -314,7 +287,7 @@ function TutorsListContent() {
           </h1>
           <p className="text-xs sm:text-sm text-slate-600 mt-1">
             Tìm thấy{" "}
-            <span className="font-bold text-blue-600 text-base">{filteredTutors.length}</span> gia sư
+            <span className="font-bold text-blue-600 text-base">{tutorTotalCount}</span> gia sư
             chất lượng cao phù hợp với điều kiện tìm kiếm của bạn.
           </p>
         </div>
@@ -452,7 +425,7 @@ function TutorsListContent() {
         <div className="bg-white rounded-3xl p-12 text-center border border-slate-200 text-sm text-slate-500">
           Đang tải danh sách gia sư...
         </div>
-      ) : filteredTutors.length === 0 ? (
+      ) : tutors.length === 0 ? (
         <div className="bg-white rounded-3xl p-12 text-center border border-slate-200 space-y-3">
           <div className="w-14 h-14 rounded-2xl bg-blue-50 text-blue-600 mx-auto flex items-center justify-center text-xl">
             <UserOutlined />
@@ -483,7 +456,7 @@ function TutorsListContent() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
-                {paginatedTutors.map((tutor) => {
+                {tutors.map((tutor) => {
                   const code = getTutorCode(tutor);
                   const roleTitle = getTutorRoleTitle(tutor);
                   const institution = getTutorInstitution(tutor);
@@ -617,7 +590,7 @@ function TutorsListContent() {
 
           {/* DANH SÁCH MOBILE (Ảnh 2: Chuyển dạng card, không ép bảng tràn ngang) */}
           <div className="space-y-3 lg:hidden">
-            {paginatedTutors.map((tutor) => {
+            {tutors.map((tutor) => {
               const code = getTutorCode(tutor);
               const roleTitle = getTutorRoleTitle(tutor);
               const institution = getTutorInstitution(tutor);
@@ -712,6 +685,7 @@ function TutorsListContent() {
 
       {/* Modal Profile Chi Tiết (Ảnh 3, 4) */}
       <TutorProfileModal
+        key={selectedTutor?.id ?? "closed"}
         tutor={selectedTutor}
         isOpen={Boolean(selectedTutor)}
         onClose={handleCloseTutor}

@@ -91,7 +91,8 @@ def reviews_complaints_page_config():
             'status': COMPLAINT_STATUS_LABELS.get(complaint.status, complaint.status),
         })
     records.sort(
-        key=lambda item: getattr(item['record'], 'created_at', None) or datetime.min.replace(tzinfo=timezone.utc),
+        # A timestamp avoids comparing naive database values with an aware fallback.
+        key=lambda item: created.timestamp() if (created := getattr(item['record'], 'created_at', None)) else 0,
         reverse=True,
     )
     return {

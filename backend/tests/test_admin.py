@@ -347,3 +347,18 @@ class ReadThroughRegressionTests(MongoTestCase):
                 recorded.update(re.findall(r"'([a-z_]+)'", call))
         self.assertTrue(recorded)
         self.assertEqual(recorded - set(ACTION_LABELS), set())
+
+
+class AdminListPageTests(MongoTestCase):
+    def test_tutor_status_filter_matches_the_row_values(self):
+        from templates.views import _tutors_page_config
+        self.assertEqual(_tutors_page_config()['statuses'], ['Active', 'Inactive'])
+
+    def test_review_page_sorts_records_with_and_without_a_date(self):
+        from core.admin_reviews_complaints import reviews_complaints_page_config
+        from core.documents import Complaint
+        for index in range(2):
+            complaint = Complaint(sender_name='A', sender_email='a@example.com', sender_type='student', target_type='other', target_label='t',
+                                  content='x').save()
+        Complaint.objects(id=complaint.id).update(unset__created_at=1)
+        self.assertEqual(len(reviews_complaints_page_config()['rows']), 2)

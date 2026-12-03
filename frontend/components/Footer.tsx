@@ -79,24 +79,24 @@ export function Footer() {
 
             <ul className="space-y-2 text-xs">
               <li>
-                <a href="#hero" className="text-slate-400 hover:text-white transition-colors">
+                <Link href="/#hero" className="text-slate-400 hover:text-white transition-colors">
                   Về chúng tôi
-                </a>
+                </Link>
               </li>
               <li>
-                <a href="#tutors" className="text-slate-400 hover:text-white transition-colors">
+                <Link href="/#tutors" className="text-slate-400 hover:text-white transition-colors">
                   Đội ngũ gia sư
-                </a>
+                </Link>
               </li>
               <li>
-                <a href="#timeline" className="text-slate-400 hover:text-white transition-colors">
+                <Link href="/#timeline" className="text-slate-400 hover:text-white transition-colors">
                   Quy trình nhận lớp
-                </a>
+                </Link>
               </li>
               <li>
-                <a href="#register" className="text-slate-400 hover:text-white transition-colors">
+                <Link href="/#register" className="text-slate-400 hover:text-white transition-colors">
                   Đăng ký học thử
-                </a>
+                </Link>
               </li>
               <li>
                 <Link href="/recruitment" className="text-slate-400 hover:text-white transition-colors">

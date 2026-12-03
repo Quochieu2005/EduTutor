@@ -8,7 +8,7 @@ function gradeLevelsFromSubjects(subjects: PublicTutor["subjects"]): GradeLevelS
     const level = (subject.level || "").trim().toLocaleLowerCase("vi-VN");
     if (/thpt|lớp 1[0-2]|lop 1[0-2]|cấp 3|cap 3/.test(level)) levels.add("high-school");
     if (/thcs|lớp [6-9]|lop [6-9]|cấp 2|cap 2/.test(level)) levels.add("secondary");
-    if (/tiểu học|tieu hoc|lớp [1-5]|lop [1-5]|cấp 1|cap 1/.test(level)) levels.add("primary");
+    if (/tiểu học|tieu hoc|lớp [1-5](?!\d)|lop [1-5](?!\d)|cấp 1|cap 1/.test(level)) levels.add("primary");
     if (/đại học|dai hoc|luyện thi|luyen thi|exam/.test(level)) levels.add("exam-prep");
   }
 

@@ -1852,7 +1852,13 @@ document.addEventListener("DOMContentLoaded", () => {
   document
     .querySelector("[data-resource-export]")
     ?.addEventListener("click", () => {
-      const quote = (value) => `"${String(value).replaceAll('"', '""')}"`;
+      // Public visitors control names and messages. A leading =, +, - or @ makes
+      // Excel run the cell as a formula; plain numbers such as +84... are safe.
+      const quote = (value) => {
+        let text = String(value);
+        if (/^[=+@\t\r-]/.test(text) && !/^[+-]?[\d\s().]+$/.test(text)) text = `'${text}`;
+        return `"${text.replaceAll('"', '""')}"`;
+      };
       const csv = [columns.map(({ label }) => quote(label)).join(",")];
       matchedRows().forEach((row) =>
         csv.push(

@@ -847,7 +847,7 @@ def _tutors_page_config():
             ('area', 'Khu vực'), ('teaching_mode', 'Hình thức dạy'),
             ('monthly_completed', 'Buổi hoàn thành tháng này'), ('status', 'Trạng thái'),
         ],
-        'statuses': ['Pending', 'Approved', 'Rejected'],
+        'statuses': ['Active', 'Inactive'],
         'rows': rows,
         'records': tutors,
         # Reuse the batch-loaded records when building Edit form values below.
