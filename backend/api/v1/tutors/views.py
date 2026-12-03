@@ -181,8 +181,9 @@ class PublicTutorListView(APIView):
         query.is_valid(raise_exception=True)
         tutors = Tutor.objects(status=Tutor.STATUS_ACTIVE)
         values = query.validated_data
-        if values.get('teaching_mode'):
-            tutors = tutors.filter(teaching_mode=values['teaching_mode'])
+        if mode := values.get('teaching_mode'):
+            # A tutor who teaches both ways matches an online or offline search.
+            tutors = tutors.filter(teaching_mode__in=('both',) if mode == 'both' else (mode, 'both'))
         if values.get('subject'):
             subject = Subject.objects(
                 Q(slug=values['subject']) & (Q(status=1) | Q(status__exists=False)),
@@ -198,7 +199,7 @@ class PublicTutorListView(APIView):
             tutors = tutors.filter(id__in=tutor_ids)
         if values.get('grade'):
             grade_patterns = {
-                'primary': r'tiểu học|tieu hoc|lớp [1-5]|lop [1-5]|cấp 1|cap 1',
+                'primary': r'tiểu học|tieu hoc|lớp [1-5](?!\d)|lop [1-5](?!\d)|cấp 1|cap 1',
                 'secondary': r'thcs|lớp [6-9]|lop [6-9]|cấp 2|cap 2',
                 'high-school': r'thpt|lớp 1[0-2]|lop 1[0-2]|cấp 3|cap 3',
                 'exam-prep': r'đại học|dai hoc|luyện thi|luyen thi|exam',

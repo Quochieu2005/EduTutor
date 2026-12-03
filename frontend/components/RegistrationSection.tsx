@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   SafetyCertificateFilled,
   CheckCircleFilled,
@@ -61,16 +61,17 @@ export function RegistrationSection() {
       .catch(() => setErrors({ form: "Chưa tải được danh sách môn học. Vui lòng thử lại." }));
   }, [apiRevision]);
 
+  const wardRequest = useRef(0);
   const loadWards = async (provinceId: string) => {
+    const request = ++wardRequest.current;
+    setWards([]);
     const province = provinces.find((item) => String(item.id) === provinceId);
-    if (!province) {
-      setWards([]);
-      return;
-    }
+    if (!province) return;
     try {
-      setWards(await edututorApi.wards(province.slug));
+      const next = await edututorApi.wards(province.slug);
+      if (request === wardRequest.current) setWards(next);
     } catch {
-      setWards([]);
+      // The list is already empty.
     }
   };
 

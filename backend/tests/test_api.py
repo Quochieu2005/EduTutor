@@ -323,3 +323,34 @@ class ClassApplicationDecisionTests(MongoTestCase):
             self.assertEqual(accept(second).status_code, 409)
         self.assertEqual(accept(first).status_code, 409)  # already handled
         self.assertEqual(JobApplication.objects(job_posting=job, status='accepted').count(), 1)
+
+
+class PublicTutorFilterTests(MongoTestCase):
+    def slugs(self, query):
+        data = APIClient().get('/api/v1/tutors/', query).json()
+        return {item['slug'] for item in (data['results'] if isinstance(data, dict) else data)}
+
+    def test_a_tutor_teaching_both_ways_matches_online_and_offline(self):
+        for slug, mode in (('on', 'online'), ('off', 'offline'), ('two', 'both')):
+            tutor = make_tutor(slug, slug + '@example.com')
+            type(tutor).objects(id=tutor.id).update(set__teaching_mode=mode)
+        self.assertEqual(self.slugs({'teaching_mode': 'online'}), {'on', 'two'})
+        self.assertEqual(self.slugs({'teaching_mode': 'offline'}), {'off', 'two'})
+
+    def test_grade_12_is_not_primary_school(self):
+        from tutors.documents import TutorSubject
+        subject = Subject(slug='m', name='M', status=1).save()
+        for slug, level in (('small', 'Lớp 1'), ('big', 'Lớp 12')):
+            TutorSubject(tutor=make_tutor(slug, slug + '@example.com'), subject=subject, level=level).save()
+        self.assertEqual(self.slugs({'grade': 'primary'}), {'small'})
+
+    def test_a_tutor_can_clear_the_birth_year_and_fees(self):
+        tutor = make_tutor('c', 'c@example.com')
+        type(tutor).objects(id=tutor.id).update(set__birth_year=1999, set__hourly_rate_min=100, set__hourly_rate_max=200)
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION='Bearer ' + tutor_token_pair(type(tutor).objects(id=tutor.id).first())['access'])
+        response = client.patch('/api/v1/tutors/auth/profile/',
+                                {'birth_year': '', 'hourly_rate_min': '', 'hourly_rate_max': ''}, format='multipart')
+        self.assertEqual(response.status_code, 200, response.content)
+        saved = type(tutor).objects(id=tutor.id).first()
+        self.assertEqual((saved.birth_year, saved.hourly_rate_min, saved.hourly_rate_max), (None, None, None))

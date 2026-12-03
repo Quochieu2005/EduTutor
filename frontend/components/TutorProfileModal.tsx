@@ -135,6 +135,11 @@ export function TutorProfileModal({
     return () => { current = false; };
   }, [isOpen, isSignedIn, user]);
 
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
   // Keyboard navigation & Focus management
   useEffect(() => {
     if (!isOpen) return;
@@ -143,21 +148,20 @@ export function TutorProfileModal({
     const originalOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
 
-    // Focus on close button or modal container
-    const focusable = modalRef.current?.querySelectorAll<HTMLElement>(
+    // Read on demand: opening a form adds and removes controls.
+    const focusableElements = () => modalRef.current?.querySelectorAll<HTMLElement>(
       'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
     );
-    if (focusable && focusable.length > 0) {
-      focusable[0].focus();
-    }
+    focusableElements()?.[0]?.focus();
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
-        onClose();
+        onCloseRef.current();
       }
 
       // Focus trap
+      const focusable = e.key === "Tab" ? focusableElements() : undefined;
       if (e.key === "Tab" && focusable && focusable.length > 0) {
         const first = focusable[0];
         const last = focusable[focusable.length - 1];
@@ -178,7 +182,7 @@ export function TutorProfileModal({
       window.removeEventListener("keydown", handleKeyDown);
       triggerElement?.focus();
     };
-  }, [isOpen, onClose, triggerElement]);
+  }, [isOpen, triggerElement]);
 
   if (!isOpen || !tutor) return null;
 
