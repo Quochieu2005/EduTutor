@@ -196,6 +196,10 @@ def _recurrence_dates(request):
     end_date = _required_date(request.POST.get('recurrence_end_date', '').strip())
     if end_date < session_date:
         raise ValueError('Ngày kết thúc lịch lặp không được trước ngày bắt đầu.')
+    # Checked before the loop below: a far-future date would otherwise be walked
+    # one day at a time before the 120-session limit is ever looked at.
+    if (end_date - session_date).days > 366:
+        raise ValueError('Lịch lặp chỉ được kéo dài tối đa một năm.')
     dates = []
     current_date = session_date
     while current_date <= end_date:

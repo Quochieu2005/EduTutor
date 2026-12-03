@@ -30,6 +30,10 @@ ACTION_LABELS = {
     'reset_password': 'Đặt lại mật khẩu', 'update_email': 'Đổi email',
     'update_profile': 'Cập nhật hồ sơ',
     'reconcile_payment': 'Đối soát học phí tự động',
+    'publish': 'Xuất bản', 'unpublish': 'Chuyển về nháp',
+    'activate': 'Bật', 'deactivate': 'Tắt',
+    'mark_paid': 'Xác nhận học phí', 'mark_tutor_paid': 'Xác nhận chi trả gia sư',
+    'open': 'Mở tin', 'close': 'Đóng tin',
 }
 TARGET_LABELS = {
     'admins': 'Quản trị viên', 'banners': 'Slides', 'blog_posts': 'Bài viết',
