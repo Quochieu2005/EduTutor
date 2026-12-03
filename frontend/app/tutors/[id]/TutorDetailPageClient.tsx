@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { Tutor, TutorOpenClass } from "@/lib/presentation-models";
+import type { Tutor } from "@/lib/presentation-models";
 import { edututorApi } from "@/lib/edututor-api";
 import { toTutorPresentation } from "@/lib/tutor-presenter";
 import { TutorDetailClient } from "./TutorDetailClient";
@@ -31,8 +31,5 @@ export function TutorDetailPageClient({ slug }: { slug: string }) {
     return <main className="mx-auto min-h-[50vh] max-w-4xl px-4 py-16 text-center text-sm text-slate-500">Đang tải hồ sơ gia sư...</main>;
   }
 
-  // Public tutor API does not expose a tutor-created class catalogue yet;
-  // keep this empty rather than showing made-up classes from mock data.
-  const openClasses: TutorOpenClass[] = [];
-  return <TutorDetailClient tutor={tutor} initialOpenClasses={openClasses} />;
+  return <TutorDetailClient tutor={tutor} />;
 }

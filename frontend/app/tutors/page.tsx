@@ -184,10 +184,25 @@ function TutorsListContent() {
   const wardOptions = apiWards.map((ward) => ({ value: ward.slug, label: ward.name }));
 
   // Selected tutor for modal derived directly from URL.
-  const selectedTutor = useMemo(() => {
-    if (!paramTutorId) return null;
-    return tutors.find((t) => t.id === paramTutorId) || null;
-  }, [paramTutorId, tutors]);
+  const tutorOnPage = useMemo(
+    () => (paramTutorId ? tutors.find((t) => t.id === paramTutorId) ?? null : null),
+    [paramTutorId, tutors],
+  );
+  // A shared link may point at a tutor who is not on the current result page.
+  const [linkedTutor, setLinkedTutor] = useState<Tutor | null>(null);
+  useEffect(() => {
+    if (!paramTutorId || tutorOnPage || isLoadingTutors) return;
+    let isCurrent = true;
+    edututorApi.tutor(paramTutorId)
+      .then((data) => {
+        if (isCurrent) setLinkedTutor(toTutorPresentation(data));
+      })
+      .catch(() => {
+        if (isCurrent) toast.error("Không tìm thấy hồ sơ gia sư này.");
+      });
+    return () => { isCurrent = false; };
+  }, [apiRevision, isLoadingTutors, paramTutorId, tutorOnPage]);
+  const selectedTutor = tutorOnPage ?? (paramTutorId && linkedTutor?.id === paramTutorId ? linkedTutor : null);
 
   const [triggerEl, setTriggerEl] = useState<HTMLElement | null>(null);
 

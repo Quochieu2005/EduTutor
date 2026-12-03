@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "@/components/AppLink";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -17,42 +17,10 @@ import { TutorPortal } from "@/components/tutor/TutorPortal";
 import { ActualScheduleCalendar, LessonCard, WeeklyTimetable } from "@/components/lessons/LessonCard";
 import { ScheduleProposalForm } from "@/components/lessons/ScheduleProposalForm";
 import { AppstoreOutlined, BookOutlined, CalendarOutlined, LockOutlined, LogoutOutlined, TableOutlined, UserOutlined } from "@ant-design/icons";
-import {
-  PORTAL_STORE_EVENT,
-  buildDemoTeachingSchedule,
-  getEnrollmentRequests,
-  getTutorApplicationForUser,
-  type EnrollmentRequest,
-  type TutorApplication,
-} from "@/lib/portal-store";
-
-const dayLabels: Record<number, string> = {
-  2: "T2",
-  3: "T3",
-  4: "T4",
-  5: "T5",
-  6: "T6",
-  7: "T7",
-  8: "CN",
-};
-
-const enrollmentStatusLabel: Record<string, string> = {
-  pending: "Chờ duyệt",
-  approved: "Đã đăng ký",
-  rejected: "Bị từ chối",
-};
-
-const tutorStatusLabel: Record<string, string> = {
-  pending: "Chờ duyệt",
-  approved: "Đã duyệt",
-};
-
 export default function ProfilePage() {
   const { isLoaded, isSignedIn, user } = useEduUser();
   const { signOut } = useEduClerk();
   const router = useRouter();
-  const [application, setApplication] = useState<TutorApplication | null>(null);
-  const [incomingRequests, setIncomingRequests] = useState<EnrollmentRequest[]>([]);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deleteConfirmation, setDeleteConfirmation] = useState("");
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -313,34 +281,6 @@ export default function ProfilePage() {
     }
   }, [authResolved, isLoaded, isSignedIn, router]);
 
-  const refresh = useCallback(() => {
-    if (!user) return;
-    const nextApplication = getTutorApplicationForUser(user.id) ?? null;
-    setApplication(nextApplication);
-    setIncomingRequests(
-      nextApplication?.status === "approved" && nextApplication.assignedTutorId
-        ? getEnrollmentRequests().filter(
-            (request) => request.tutorId === nextApplication.assignedTutorId,
-          )
-        : [],
-    );
-  }, [user]);
-
-  useEffect(() => {
-    const initialLoad = setTimeout(refresh, 0);
-    window.addEventListener(PORTAL_STORE_EVENT, refresh);
-    return () => {
-      clearTimeout(initialLoad);
-      window.removeEventListener(PORTAL_STORE_EVENT, refresh);
-    };
-  }, [refresh]);
-
-
-  const schedule = useMemo(
-    () => (application?.status === "approved" ? buildDemoTeachingSchedule(application) : []),
-    [application],
-  );
-
   const handleDeleteAccount = async () => {
     if (!user || deleteConfirmation !== "Delete account") return;
     setDeleteError(null);
@@ -431,17 +371,6 @@ export default function ProfilePage() {
             <p className="text-sm text-gray-500 break-all">{profileEmail}</p>
             <div className="flex flex-wrap gap-2 mt-3 text-xs">
               <span className="px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-100">{roleLabel}</span>
-              {String(actorType) !== "tutor" && actorType !== "admin" && application && application.status !== "rejected" && (
-                <span
-                  className={`px-2.5 py-1 rounded-full border ${
-                    application.status === "approved"
-                      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                      : "bg-amber-50 text-amber-700 border-amber-200"
-                  }`}
-                >
-                  Hồ sơ gia sư: {tutorStatusLabel[application.status]}
-                </span>
-              )}
             </div>
           </div>
         </section>}
@@ -535,101 +464,6 @@ export default function ProfilePage() {
             <div className="border-b border-gray-100 pb-4"><h2 className="text-xl font-bold">Tài khoản quản trị</h2><p className="text-xs text-gray-500 mt-1">Bạn đang đăng nhập giao diện người dùng bằng tài khoản Admin.</p></div>
             <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm"><div className="rounded-xl bg-slate-50 p-4"><dt className="text-gray-500">Vai trò</dt><dd className="mt-1 font-bold">{apiAccount.role === "super_admin" ? "Super Admin" : "Admin"}</dd></div><div className="rounded-xl bg-slate-50 p-4"><dt className="text-gray-500">Trạng thái</dt><dd className="mt-1 font-bold text-emerald-700">{apiAccount.status === "active" ? "Đang hoạt động" : String(apiAccount.status ?? "Chưa cập nhật")}</dd></div></dl>
             <Link href="/admin" className="inline-flex rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-bold text-white hover:bg-slate-800">Đi tới trang quản trị</Link>
-          </section>
-        )}
-
-        {isLearner && userTab === "overview" && application?.status === "approved" && (
-          <section className="bg-white rounded-2xl border border-gray-200 shadow-xs p-6 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-gray-100 pb-4">
-              <div>
-                <h2 className="text-xl font-bold">Hồ sơ và lịch dạy gia sư</h2>
-                <p className="text-xs text-gray-500 mt-1">Lịch sáng–chiều từ Thứ 2 đến Chủ nhật.</p>
-              </div>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[850px] border-separate border-spacing-1 text-xs">
-                <thead>
-                  <tr>
-                    <th className="p-2 text-left text-gray-500">Buổi</th>
-                    {[2, 3, 4, 5, 6, 7, 8].map((day) => (
-                      <th key={day} className="p-2 bg-gray-50 rounded-lg">
-                        {dayLabels[day]}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {(["morning", "afternoon"] as const).map((period) => (
-                    <tr key={period}>
-                      <th className="p-2 text-left text-gray-600">
-                        {period === "morning" ? "Sáng" : "Chiều"}
-                      </th>
-                      {[2, 3, 4, 5, 6, 7, 8].map((day) => {
-                        const item = schedule.find(
-                          (entry) => entry.day === day && entry.period === period,
-                        );
-                        return (
-                          <td key={day} className="align-top p-1 h-28">
-                            {item ? (
-                              <div className="h-full rounded-lg bg-blue-50 border border-blue-100 p-2 space-y-1">
-                                <strong className="block text-blue-800">{item.subject}</strong>
-                                <span className="block text-gray-700">{item.grade}</span>
-                                <span className="block text-gray-500">{item.time}</span>
-                                <span className="block text-purple-700">
-                                  {item.teachingMode === "online"
-                                    ? "Online"
-                                    : item.teachingMode === "offline"
-                                      ? "Trực tiếp"
-                                      : "Online & Trực tiếp"}
-                                </span>
-                                {item.address && (
-                                  <span className="block text-gray-500">{item.address}</span>
-                                )}
-                              </div>
-                            ) : (
-                              <div className="h-full rounded-lg bg-gray-50 border border-dashed border-gray-200" />
-                            )}
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            <div className="pt-4 border-t border-gray-100 space-y-3">
-              <h3 className="font-bold">Yêu cầu từ người dùng</h3>
-              {incomingRequests.length === 0 ? (
-                <p className="text-xs text-gray-500">Chưa có yêu cầu mới.</p>
-              ) : (
-                incomingRequests.map((request) => (
-                  <div
-                    key={request.id}
-                    className="p-3 rounded-xl bg-gray-50 border border-gray-100 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-                  >
-                    <div>
-                      <strong>{request.studentName}</strong>
-                      <p className="text-gray-500 mt-0.5">
-                        {request.classTitle} • PH: {request.parentPhone} • HV: {request.studentPhone}
-                      </p>
-                    </div>
-                    <span
-                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
-                        request.status === "approved"
-                          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                          : request.status === "rejected"
-                            ? "bg-rose-50 text-rose-700 border-rose-200"
-                            : "bg-amber-50 text-amber-700 border-amber-200"
-                      }`}
-                    >
-                      {enrollmentStatusLabel[request.status]}
-                    </span>
-                  </div>
-                ))
-              )}
-            </div>
           </section>
         )}
 
