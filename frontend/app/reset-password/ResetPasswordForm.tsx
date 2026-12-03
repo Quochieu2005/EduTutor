@@ -99,7 +99,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
     <main className="grid min-h-screen place-items-center bg-slate-50 px-4 py-10">
       <section className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-7 shadow-md sm:p-9">
         <div
-          className={`inline-flex rounded-full px-3 py-1 text-sm font-semibold ${
+          className={`inline-flex gap-1 rounded-full px-3 py-1 text-sm font-semibold ${
             expired ? "bg-red-50 text-red-700" : remaining !== null && remaining <= 60 ? "bg-amber-50 text-amber-700" : "bg-blue-50 text-blue-700"
           }`}
         >
