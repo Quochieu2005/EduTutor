@@ -60,6 +60,19 @@ export default function ProfilePage() {
     return () => window.removeEventListener(AUTH_SESSION_EVENT, syncActor);
   }, []);
 
+  // A new account becomes a learner with its first invitation or class post.
+  // Pick that up here, or the learner tabs stay hidden until the next sign-in.
+  useEffect(() => {
+    if (!authResolved || !isSignedIn || actorType !== "user") return;
+    edututorApi.accountProfile().then((profile) => {
+      const role = (profile as { role?: ActorType }).role;
+      const session = getAuthSession();
+      if (session?.actorType === "user" && (role === "student" || role === "parent")) {
+        saveAuthSession({ ...session, actorType: role });
+      }
+    }).catch(() => { /* the page still works as a plain account */ });
+  }, [actorType, authResolved, isSignedIn]);
+
   useEffect(() => {
     if (!authResolved || !isSignedIn || userTab !== "profile" || profileLoaded || !["user", "student", "parent"].includes(actorType) || getAuthSession()?.actorType !== actorType) return;
     let cancelled = false;

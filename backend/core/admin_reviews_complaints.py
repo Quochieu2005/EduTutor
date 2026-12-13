@@ -99,6 +99,7 @@ def reviews_complaints_page_config():
         'title': 'Đánh giá & Khiếu nại',
         'group': 'Vận hành',
         'singular': 'phản hồi',
+        'server_submit': True,
         'description': 'Kiểm duyệt đánh giá và xử lý tranh chấp giữa người dùng.',
         'columns': [
             ('sender', 'Người gửi'), ('email', 'Email người gửi'), ('target', 'Đối tượng'), ('type', 'Loại'),

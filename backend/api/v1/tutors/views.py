@@ -22,6 +22,7 @@ from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from core.pagination import StandardResultsSetPagination
 from accounts.cloudinary_media import delete_asset, upload_tutor_application_document, upload_tutor_avatar
 from accounts.documents import Parent, Student, User
+from accounts.email_registry import email_owners
 from api.v1.accounts.services import SocialTokenError, ensure_student_profile
 from tutors.documents import (
     JobApplication, JobPosting, Province, Subject, Tutor, TutorApplication,
@@ -635,6 +636,14 @@ class TutorApplicationCreateView(PublicRecruitmentView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
         email = values['email'].strip().lower()
+        # One e-mail, one kind of account: an application under a learner or
+        # admin address could never be given a tutor login later.
+        if any(owner['kind'] != 'tutor' for owner in email_owners(email)):
+            return Response(
+                {'detail': 'Email này đang dùng cho một tài khoản học viên hoặc quản trị. '
+                           'Vui lòng nhập email khác để nhận tài khoản gia sư.'},
+                status=status.HTTP_409_CONFLICT,
+            )
         duplicate_query = {
             'email': email,
             'status__in': ('pending', 'reviewing', 'approved'),

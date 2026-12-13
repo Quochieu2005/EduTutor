@@ -340,6 +340,8 @@ def ensure_student_profile(user):
     )
     if student is None:
         raise SocialTokenError('Không thể tạo hồ sơ học viên cho tài khoản này.')
+    if student.status != 'active':
+        raise SocialTokenError('Tài khoản học viên đang bị khóa. Vui lòng liên hệ EduTutor.')
     if user.account_type != 'student':
         # ``account_type`` is retained for backward-compatible API payloads;
         # the Student document remains the source of truth for learner access.

@@ -18,6 +18,7 @@ export default function TutorRegisterPage() {
 
   const [formData, setFormData] = useState({
     fullName: "",
+    email: "",
     subject: "",
     grades: "",
     city: "",
@@ -78,12 +79,6 @@ export default function TutorRegisterPage() {
 
     if (!user) return;
 
-    const email = user.primaryEmailAddress?.emailAddress;
-    if (!email) {
-      setSubmitError("Tài khoản chưa có email chính để gửi hồ sơ.");
-      return;
-    }
-
     setIsSubmitting(true);
     setSubmitError(null);
     try {
@@ -94,7 +89,7 @@ export default function TutorRegisterPage() {
       }
       const payload = new FormData();
       payload.set("name", formData.fullName || user.fullName || "Ứng viên");
-      payload.set("email", email);
+      payload.set("email", formData.email.trim());
       payload.set("phone", formData.phone);
       payload.set(
         "cover_letter",
@@ -113,8 +108,9 @@ export default function TutorRegisterPage() {
       await edututorApi.submitTutorApplication(payload);
       setIsSubmitted(true);
       toast.success("Đã gửi hồ sơ gia sư thành công. Hồ sơ đang chờ EduTutor kiểm duyệt.");
-    } catch {
-      setSubmitError("Không thể gửi hồ sơ lúc này. Hãy kiểm tra kết nối và đăng nhập lại trước khi thử lại.");
+    } catch (error: unknown) {
+      const detail = (error as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
+      setSubmitError(typeof detail === "string" ? detail : "Không thể gửi hồ sơ lúc này. Hãy kiểm tra kết nối và đăng nhập lại trước khi thử lại.");
     } finally {
       setIsSubmitting(false);
     }
@@ -213,6 +209,23 @@ export default function TutorRegisterPage() {
                   placeholder="Ví dụ: Nguyễn Văn Hoàng"
                   className="w-full p-2.5 rounded-lg border border-gray-200 text-xs text-gray-900 focus:outline-hidden focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                 />
+              </div>
+
+              {/* Email của tài khoản gia sư: một email chỉ thuộc một loại tài khoản */}
+              <div>
+                <label htmlFor="reg-email" className="block text-xs font-semibold text-gray-700 mb-1">
+                  Email nhận tài khoản gia sư *
+                </label>
+                <input
+                  id="reg-email"
+                  type="email"
+                  required
+                  value={formData.email}
+                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                  placeholder="Ví dụ: giasu.hoang@gmail.com"
+                  className="w-full p-2.5 rounded-lg border border-gray-200 text-xs text-gray-900 focus:outline-hidden focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                />
+                <p className="mt-1 text-[11px] text-gray-500">Dùng email khác với email tài khoản học viên bạn đang đăng nhập.</p>
               </div>
 
               {/* 2. Môn giảng dạy + Cấp/lớp nhận dạy */}

@@ -2723,6 +2723,11 @@ def management_page(request, module):
         page['can_create'] = False
     if module in ('tutor-candidates', 'tutor-approvals', 'tutor-interviews', 'tutor-trials', 'tutor-onboarding'):
         page['show_actions'] = True
+    if module == 'roles-permissions':
+        # A summary of the two fixed roles; permissions are granted per account
+        # on the administrators page.
+        page['can_manage'] = False
+        page['can_create'] = False
     if module == 'classes':
         # Classes are derived from lesson schedules.  Add/edit/delete is done
         # on the schedule page so there is only one source of truth.

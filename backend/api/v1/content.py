@@ -209,8 +209,8 @@ class ContactCreateView(PublicView):
         if isinstance(user, User):
             try:
                 ensure_student_profile(user)
-            except SocialTokenError as error:
-                return Response({'detail': str(error)}, status=status.HTTP_400_BAD_REQUEST)
+            except SocialTokenError:
+                pass  # a locked or incomplete learner must still be able to reach support
         Contact(**serializer.validated_data, status='new').save()
         try:
             cache.delete_many((NEW_CONTACT_COUNT_CACHE_KEY, ADMIN_HEADER_NOTIFICATION_CACHE_KEY))

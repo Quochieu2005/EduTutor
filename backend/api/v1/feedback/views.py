@@ -9,6 +9,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from api.v1.accounts.authentication import MongoJWTAuthentication
+from api.v1.accounts.services import SocialTokenError, ensure_student_profile
 from api.v1.payments.services import PaymentApiError, student_for_user
 from api.v1.tutors.authentication import TutorJWTAuthentication
 from core.documents import Complaint
@@ -80,7 +81,6 @@ class StudentReviewCreateView(APIView):
         return Response(review_payload(review), status=status.HTTP_201_CREATED)
 
 
-@method_decorator(cache_page(30), name='dispatch')
 class TutorQuestionListCreateView(APIView):
     """Read public questions and let an authenticated learner ask a tutor."""
 
@@ -124,8 +124,11 @@ class TutorQuestionListCreateView(APIView):
         serializer = TutorQuestionCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
+            # Asking is a learner action, so a new account gets its profile
+            # here, just like inviting a tutor or posting a class.
+            ensure_student_profile(request.user.user)
             student = student_for_user(request.user.user)
-        except PaymentApiError as error:
+        except (SocialTokenError, PaymentApiError) as error:
             return Response({'detail': str(error)}, status=403)
         question = TutorQuestion(
             tutor=tutor, student=student,
