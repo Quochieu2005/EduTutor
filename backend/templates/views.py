@@ -32,7 +32,8 @@ from core.background import run_in_background
 from accounts.documents import Admin, AuthToken, Parent, Student, User, UserPasswordResetToken
 from accounts.email_registry import assert_email_available
 from accounts.cloudinary_media import (
-    delete_asset, delete_tutor_application_documents, upload_admin_avatar, upload_banner_image,
+    application_document_fetch_url, delete_asset, delete_tutor_application_documents,
+    upload_admin_avatar, upload_banner_image,
     upload_blog_thumbnail,
     upload_tutor_avatar,
 )
@@ -2170,7 +2171,8 @@ def tutor_application_document(request, application_id, document_type):
         return HttpResponse('Tài liệu không nằm trong kho lưu trữ hợp lệ.', status=400)
     try:
         request_headers = {'User-Agent': 'EduTutor-admin-document-preview/1.0'}
-        with urlopen(UrlRequest(url, headers=request_headers), timeout=10) as remote:
+        source = application_document_fetch_url(url)
+        with urlopen(UrlRequest(source, headers=request_headers), timeout=10) as remote:
             content = remote.read(6 * 1024 * 1024 + 1)
             content_type = remote.headers.get_content_type()
         if len(content) > 6 * 1024 * 1024:

@@ -1,12 +1,19 @@
 """Admin recruitment pipeline: review -> interview -> trial -> onboarding."""
 
+import time
 from datetime import datetime, timedelta, timezone
+from io import StringIO
 from unittest import mock
+from urllib.parse import parse_qs, urlparse
 
 from django.core import mail
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command
 from django.test import override_settings
 
-from accounts.cloudinary_media import delete_tutor_application_documents
+from accounts.cloudinary_media import (
+    application_document_fetch_url, delete_tutor_application_documents, upload_tutor_application_document,
+)
 from accounts.documents import Admin, User
 from tests.base import MongoTestCase
 from tests.test_admin import logged_in
@@ -321,6 +328,82 @@ class CloudinaryCleanupTests(MongoTestCase):
             self.assertEqual(delete_tutor_application_documents(
                 ['https://res.cloudinary.com/demo/raw/upload/v1/Edututor/tutor-applications/a/cv.pdf']), 0)
         destroy.assert_not_called()
+
+
+@override_settings(
+    CLOUDINARY_ENABLED=True, CLOUDINARY_CLOUD_NAME='demo', CLOUDINARY_API_KEY='k',
+    CLOUDINARY_API_SECRET='s', CLOUDINARY_ROOT_FOLDER='Edututor',
+)
+class PrivateApplicantDocumentTests(MongoTestCase):
+    """CVs and ID cards must not be readable by whoever happens to hold the stored address."""
+
+    FOLDER = 'Edututor/tutor-applications/a'
+    PUBLIC = f'https://res.cloudinary.com/demo/image/upload/v1/{FOLDER}/cv-1.pdf'
+    PRIVATE = f'https://res.cloudinary.com/demo/image/authenticated/v1/{FOLDER}/cv-1.pdf'
+    SIGNED = f'https://res.cloudinary.com/demo/image/authenticated/s--Ab12_-xy--/v1/{FOLDER}/cv-1.pdf'
+
+    def test_new_uploads_are_private_and_stored_without_a_signature(self):
+        upload = SimpleUploadedFile('cv.pdf', b'%PDF-1.4', content_type='application/pdf')
+        with mock.patch('cloudinary.uploader.upload', return_value={'secure_url': self.SIGNED}) as send:
+            result = upload_tutor_application_document(upload, 'a', 'cv_file')
+        self.assertEqual(send.call_args.kwargs['type'], 'authenticated')
+        self.assertEqual(result['secure_url'], self.PRIVATE)
+
+    def test_a_private_file_is_read_through_a_link_that_expires(self):
+        link = application_document_fetch_url(self.PRIVATE)
+        parts = urlparse(link)
+        query = parse_qs(parts.query)
+        self.assertEqual((parts.hostname, parts.path), ('api.cloudinary.com', '/v1_1/demo/image/download'))
+        self.assertEqual(query['public_id'], [f'{self.FOLDER}/cv-1'])
+        self.assertEqual((query['format'], query['type']), (['pdf'], ['authenticated']))
+        self.assertLessEqual(int(query['expires_at'][0]) - time.time(), 60)
+        self.assertIn('signature', query)
+
+    def test_a_raw_file_keeps_its_extension_in_the_public_id(self):
+        link = application_document_fetch_url(
+            f'https://res.cloudinary.com/demo/raw/authenticated/v1/{self.FOLDER}/cv.docx')
+        self.assertEqual(parse_qs(urlparse(link).query)['public_id'], [f'{self.FOLDER}/cv.docx'])
+
+    def test_an_older_public_file_is_read_through_a_signed_link_too(self):
+        query = parse_qs(urlparse(application_document_fetch_url(self.PUBLIC)).query)
+        self.assertEqual((query['type'], query['public_id']), (['upload'], [f'{self.FOLDER}/cv-1']))
+
+    def test_a_foreign_address_is_left_as_it_is(self):
+        url = 'https://example.com/cv.pdf'
+        self.assertEqual(application_document_fetch_url(url), url)
+
+    def test_deleting_a_private_file_names_its_delivery_type(self):
+        with mock.patch('cloudinary.uploader.destroy') as destroy:
+            self.assertEqual(delete_tutor_application_documents([self.PRIVATE]), 1)
+        self.assertEqual(destroy.call_args.kwargs['type'], 'authenticated')
+
+    def test_the_command_moves_old_files_only_when_told_to(self):
+        TutorApplication(name='A', email='a@example.com', phone='0900000000', cv_file=self.PUBLIC).save()
+        with mock.patch('cloudinary.uploader.rename', return_value={'secure_url': self.SIGNED}) as rename:
+            call_command('protect_applicant_documents', stdout=StringIO())
+            rename.assert_not_called()
+            call_command('protect_applicant_documents', '--apply', stdout=StringIO())
+        rename.assert_called_once()
+        self.assertEqual(rename.call_args.kwargs['to_type'], 'authenticated')
+        self.assertEqual(TutorApplication.objects.first().cv_file, self.PRIVATE)
+
+
+@override_settings(
+    CLOUDINARY_ENABLED=True, CLOUDINARY_CLOUD_NAME='demo', CLOUDINARY_API_KEY='k',
+    CLOUDINARY_API_SECRET='s', CLOUDINARY_ROOT_FOLDER='Edututor',
+)
+class AdminDocumentViewTests(RecruitmentFlowCase):
+    def test_the_admin_view_reads_a_private_cv_through_a_signed_link(self):
+        TutorApplication.objects(id=self.application.id).update(
+            set__cv_file='https://res.cloudinary.com/demo/image/authenticated/v1/Edututor/tutor-applications/a/cv.pdf',
+        )
+        with mock.patch('templates.views.urlopen') as fetch:
+            remote = fetch.return_value.__enter__.return_value
+            remote.read.return_value = b'%PDF-1.4 cv'
+            remote.headers.get_content_type.return_value = 'application/octet-stream'
+            response = self.client.get(f'{BASE}/{self.application.id}/document/cv/')
+        self.assertEqual((response.status_code, response['Content-Type']), (200, 'application/pdf'))
+        self.assertTrue(fetch.call_args.args[0].full_url.startswith('https://api.cloudinary.com/v1_1/demo/image/download?'))
 
 
 class TrialCase(RecruitmentFlowCase):

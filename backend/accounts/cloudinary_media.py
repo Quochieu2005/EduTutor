@@ -1,6 +1,9 @@
-"""Cloudinary storage helpers for admin-uploaded images."""
+"""Cloudinary storage helpers for uploaded images and applicant documents."""
 
+import re
+import time
 from datetime import date
+from urllib.parse import urlparse
 from uuid import uuid4
 
 from django.conf import settings
@@ -135,8 +138,89 @@ def upload_user_avatar(upload, slug):
         raise ValueError('Không thể tải ảnh đại diện lên Cloudinary. Vui lòng thử lại.') from exc
 
 
+_DOCUMENT_PATH = re.compile(
+    r'^/(?P<cloud>[^/]+)/(?P<rtype>image|raw|video)/(?P<delivery>upload|authenticated)/'
+    r'(?:s--[^/]+--/)?(?:v\d+/)?(?P<public_id>.+)$'
+)
+DOCUMENT_LINK_SECONDS = 60
+
+
+def _application_asset(url):
+    """(resource type, delivery type, public id, format) of an applicant file, or None.
+
+    Only files of this project's Cloudinary account, inside the
+    tutor-applications folder, are recognised.
+    """
+    parsed = urlparse(url or '')
+    match = _DOCUMENT_PATH.match(parsed.path)
+    if (parsed.hostname != 'res.cloudinary.com' or not match
+            or match['cloud'] != settings.CLOUDINARY_CLOUD_NAME
+            or not match['public_id'].startswith(_cloudinary_folder('tutor-applications') + '/')):
+        return None
+    public_id, extension = match['public_id'], None
+    # Raw files keep their extension in the public id; images do not.
+    if match['rtype'] != 'raw' and '.' in public_id.rsplit('/', 1)[-1]:
+        public_id, extension = public_id.rsplit('.', 1)
+    return match['rtype'], match['delivery'], public_id, extension
+
+
+def _configure_cloudinary():
+    import cloudinary
+
+    cloudinary.config(
+        cloud_name=settings.CLOUDINARY_CLOUD_NAME,
+        api_key=settings.CLOUDINARY_API_KEY,
+        api_secret=settings.CLOUDINARY_API_SECRET,
+        secure=True,
+    )
+
+
+def application_document_fetch_url(url):
+    """Where the server reads an applicant file from.
+
+    Signs a link that expires after a minute: the stored address of a private
+    file opens nothing by itself, and the account refuses public delivery of
+    PDFs, so files from before they were made private need it too.
+    """
+    asset = _application_asset(url)
+    if asset is None:
+        return url
+    from cloudinary.utils import private_download_url
+
+    resource_type, delivery, public_id, extension = asset
+    _configure_cloudinary()
+    return private_download_url(
+        public_id, extension, resource_type=resource_type, type=delivery,
+        expires_at=int(time.time()) + DOCUMENT_LINK_SECONDS,
+    )
+
+
+def make_application_document_private(url):
+    """Move one publicly readable applicant file to private delivery.
+
+    Returns the new address to store, or None when there is nothing to move.
+    """
+    asset = _application_asset(url)
+    if asset is None or asset[1] != 'upload':
+        return None
+    import cloudinary.uploader
+
+    resource_type, _, public_id, _ = asset
+    _configure_cloudinary()
+    moved = cloudinary.uploader.rename(
+        public_id, public_id, resource_type=resource_type,
+        type='upload', to_type='authenticated', invalidate=True,
+    )
+    return _unsigned(moved['secure_url'])
+
+
+def _unsigned(url):
+    """Drop Cloudinary's signature so that the stored address grants no access."""
+    return re.sub(r'/s--[^/]+--/', '/', url)
+
+
 def upload_tutor_application_document(upload, applicant_slug, document_type):
-    """Upload a validated recruitment document below the project root."""
+    """Upload a validated recruitment document, readable only through a signed link."""
     if not settings.CLOUDINARY_ENABLED:
         raise ValueError('Cloudinary chưa được cấu hình. Vui lòng kiểm tra file .env.')
     allowed_types = {
@@ -160,7 +244,7 @@ def upload_tutor_application_document(upload, applicant_slug, document_type):
     )
     today = date.today()
     try:
-        return cloudinary.uploader.upload(
+        result = cloudinary.uploader.upload(
             upload,
             folder=_cloudinary_folder(
                 'tutor-applications', applicant_slug, str(today.year),
@@ -168,10 +252,12 @@ def upload_tutor_application_document(upload, applicant_slug, document_type):
             ),
             public_id=f'{document_type}-{uuid4().hex}',
             resource_type='auto',
+            type='authenticated',
             overwrite=False,
             unique_filename=True,
             timeout=10,
         )
+        return {**result, 'secure_url': _unsigned(result['secure_url'])}
     except Exception as exc:
         raise ValueError('Không thể tải tài liệu ứng tuyển lên Cloudinary.') from exc
 
@@ -236,35 +322,20 @@ def delete_tutor_application_documents(urls):
     unrelated media. Failures are logged and never block the caller.
     """
     import logging
-    import re
 
     if not settings.CLOUDINARY_ENABLED:
         return 0
-    marker = _cloudinary_folder('tutor-applications') + '/'
-    pattern = re.compile(
-        rf'^https?://res\.cloudinary\.com/{re.escape(settings.CLOUDINARY_CLOUD_NAME)}/'
-        r'(?P<rtype>image|raw|video)/upload/(?:v\d+/)?(?P<public_id>.+)$'
-    )
-    import cloudinary
     import cloudinary.uploader
 
-    cloudinary.config(
-        cloud_name=settings.CLOUDINARY_CLOUD_NAME,
-        api_key=settings.CLOUDINARY_API_KEY,
-        api_secret=settings.CLOUDINARY_API_SECRET,
-        secure=True,
-    )
+    _configure_cloudinary()
     deleted = 0
     for url in urls:
-        match = pattern.match(url or '')
-        if not match or not match.group('public_id').startswith(marker):
+        asset = _application_asset(url)
+        if asset is None:
             continue
-        public_id = match.group('public_id').split('?')[0]
-        # Raw files keep their extension in the public id; images do not.
-        if match.group('rtype') != 'raw':
-            public_id = public_id.rsplit('.', 1)[0]
+        resource_type, delivery, public_id, _ = asset
         try:
-            cloudinary.uploader.destroy(public_id, resource_type=match.group('rtype'), invalidate=True)
+            cloudinary.uploader.destroy(public_id, resource_type=resource_type, type=delivery, invalidate=True)
             deleted += 1
         except Exception:
             logging.getLogger(__name__).exception('Could not delete Cloudinary file %s', public_id)
