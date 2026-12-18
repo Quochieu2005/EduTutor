@@ -2,7 +2,7 @@
   {% include "setting/setting-nav.html" %}
   <section class="setting-content">
     <header>
-      <h2>Account</h2>
+      <h2>Tài khoản</h2>
       <p>Quản lý email đăng nhập và thông tin tài khoản Admin.</p>
     </header>
     <div class="setting-separator"></div>
@@ -10,7 +10,7 @@
       {% csrf_token %}
       {% include "setting/setting-messages.html" %}
       <div class="account-detail-grid">
-        <div><span>Admin ID</span><strong>{{ account.id }}</strong></div>
+        <div><span>Mã quản trị</span><strong>{{ account.id }}</strong></div>
         <div><span>Vai trò</span><strong>{{ account.role }}</strong></div>
         <div><span>Trạng thái</span><strong class="account-status account-status--{{ account.status|lower }}">{{ account.status }}</strong></div>
         <div><span>Quản lý bởi</span><strong>{{ account.managed_by }}</strong></div>
@@ -23,7 +23,7 @@
         <span class="setting-password-field"><input name="current_password" type="password" autocomplete="current-password" required /><button type="button" data-setting-password-toggle aria-label="Hiện mật khẩu" aria-pressed="false" title="Hiện mật khẩu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"></path><circle cx="12" cy="12" r="3"></circle></svg></button></span>
       </label>
       <p>Nhập mật khẩu hiện tại để xác nhận thay đổi email.</p>
-      <button name="action" value="update_email" class="setting-button" type="submit">Cập nhật Account</button>
+      <button name="action" value="update_email" class="setting-button" type="submit">Cập nhật tài khoản</button>
     </form>
     <div class="setting-separator"></div>
     <section class="account-danger-zone">

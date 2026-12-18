@@ -165,7 +165,7 @@ export function ClassesListContent({ recruitmentMode = false }: { recruitmentMod
         setApiProvinces(provinces);
       })
       .catch(() => {
-        if (isCurrent) setReferenceLoadError("Không thể tải môn học và khu vực từ Admin.");
+        if (isCurrent) setReferenceLoadError("Không thể tải môn học và khu vực.");
       });
     return () => { isCurrent = false; };
   }, []);
@@ -310,7 +310,7 @@ export function ClassesListContent({ recruitmentMode = false }: { recruitmentMod
           </h1>
           <p className="text-xs sm:text-sm text-slate-600 mt-1">
             {recruitmentMode
-              ? "Các thông báo tuyển dụng gia sư đang mở, được cập nhật trực tiếp từ Admin."
+              ? "Các thông báo tuyển dụng gia sư đang mở của EduTutor."
               : <>Tổng cộng{" "}</>}
             {!recruitmentMode && (
               <>
@@ -349,7 +349,7 @@ export function ClassesListContent({ recruitmentMode = false }: { recruitmentMod
               <option value="all">Tất cả môn học</option>
               {subjectOptions.length > 0 ? subjectOptions.map((sub) => (
                 <option key={sub.slug} value={sub.slug}>{sub.name}</option>
-              )) : <option disabled>{referenceLoadError ?? "Chưa có môn học Active trong Admin"}</option>}
+              )) : <option disabled>{referenceLoadError ?? "Chưa có môn học"}</option>}
             </select>
           </div>
 
@@ -387,7 +387,7 @@ export function ClassesListContent({ recruitmentMode = false }: { recruitmentMod
               <option value="all">Tất cả tỉnh/thành</option>
               {provinceOptions.length > 0 ? provinceOptions.map((province) => (
                 <option key={province.value} value={province.value}>{province.label}</option>
-              )) : <option disabled>{referenceLoadError ?? "Chưa có khu vực trong Admin"}</option>}
+              )) : <option disabled>{referenceLoadError ?? "Chưa có khu vực"}</option>}
             </select>
           </div>
 
@@ -461,7 +461,7 @@ export function ClassesListContent({ recruitmentMode = false }: { recruitmentMod
           <h2 className="text-base font-bold text-slate-900">Không tìm thấy lớp học phù hợp</h2>
           <p className="text-xs text-slate-500 max-w-md mx-auto">
             {classesLoadError ?? (classes.length === 0
-              ? "Hiện chưa có yêu cầu tìm gia sư ở trạng thái Open. Hãy tạo hoặc chuyển tin tuyển dụng sang Open trong Admin để lớp xuất hiện tại đây."
+              ? (recruitmentMode ? "Hiện chưa có tin tuyển dụng gia sư nào đang mở. Bạn quay lại sau nhé." : "Hiện chưa có lớp nào đang tìm gia sư. Bạn quay lại sau nhé.")
               : "Không có lớp nào thỏa mãn bộ lọc hiện tại. Vui lòng bấm “Xóa lọc” để xem toàn bộ danh sách lớp mới.")}
           </p>
           <button
@@ -519,7 +519,7 @@ export function ClassesListContent({ recruitmentMode = false }: { recruitmentMod
                           )}
                         </div> : (
                           <p className="text-[11px] text-slate-500 leading-relaxed">
-                            Tin tuyển dụng do Admin đăng. Gia sư xem chi tiết để nắm thông tin; đề nghị dạy chỉ thực hiện trên bảng Nhận lớp.
+                            Tin tuyển dụng do EduTutor đăng. Gia sư xem chi tiết để nắm thông tin; đề nghị dạy chỉ thực hiện trên bảng Nhận lớp.
                           </p>
                         )}
                       </td>
@@ -609,7 +609,7 @@ export function ClassesListContent({ recruitmentMode = false }: { recruitmentMod
                           )}
                         </div> : (
                           <p className="text-[11px] text-slate-500 leading-relaxed">
-                            Tin tuyển dụng do Admin đăng. Gia sư xem chi tiết; đề nghị dạy chỉ thực hiện trên bảng Nhận lớp.
+                            Tin tuyển dụng do EduTutor đăng. Gia sư xem chi tiết; đề nghị dạy chỉ thực hiện trên bảng Nhận lớp.
                           </p>
                         )}
                       </td>

@@ -71,6 +71,9 @@ class TutorNotificationInboxView(RecipientNotificationView):
 
 
 class NotificationReadView(RecipientNotificationView):
+    # Without this the inbox ``get`` is inherited and crashes on delivery_id.
+    http_method_names = ['post', 'options']
+
     @extend_schema(tags=['Thông báo hệ thống'], responses={200: NotificationReadSerializer})
     def post(self, request, delivery_id):
         try:
@@ -102,6 +105,8 @@ class TutorNotificationReadView(NotificationReadView, TutorNotificationInboxView
 
 
 class NotificationReadAllView(RecipientNotificationView):
+    http_method_names = ['post', 'options']
+
     @extend_schema(tags=['Thông báo hệ thống'], responses={200: NotificationReadAllSerializer})
     def post(self, request):
         try:

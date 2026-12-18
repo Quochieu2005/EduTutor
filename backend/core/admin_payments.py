@@ -191,12 +191,18 @@ def payment_mark_paid(request, payment_id):
             messages.error(request, 'Hóa đơn đang được đối soát tự động hoặc đã được xử lý. Vui lòng tải lại trang.')
             return redirect('management-page', module='payments')
         # Keep the documented rule: a paid payment has a successful transaction.
-        Transaction(
-            payment=claimed, method='bank_transfer', amount=claimed.total_amount,
-            status='success', received_at=now,
-            payment_reference=_payment_code(claimed),
-            raw_response={'source': 'admin_manual_confirmation'},
-        ).save()
+        # Reuse the learner's pending "pay" click: a second row for the same
+        # payment without an idempotency key breaks the unique index.
+        transaction = (
+            Transaction.objects(payment=claimed, status='pending').order_by('-created_at').first()
+            or Transaction(payment=claimed, method='bank_transfer')
+        )
+        transaction.amount = claimed.total_amount
+        transaction.status = 'success'
+        transaction.received_at = now
+        transaction.payment_reference = _payment_code(claimed)
+        transaction.raw_response = {'source': 'admin_manual_confirmation'}
+        transaction.save()
         for item in _payment_items(claimed):
             item.lesson.payment_status = 'paid'
             item.lesson.save()

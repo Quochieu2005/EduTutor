@@ -7,7 +7,6 @@
         <button class="admin-icon-button admin-mobile-trigger" id="mobile-menu" type="button" aria-label="Mở menu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h16"></path></svg></button>
         <nav class="admin-nav" id="admin-nav" aria-label="Điều hướng chính">
             <a class="admin-nav__link{% if request.path == '/admin/dashboard/' or request.path == '/admin/dashboard' %} admin-nav__link--active{% endif %}" href="{% url 'dashboard-slash' %}">Tổng quan</a>
-            <a class="admin-nav__link{% if request.path == '/admin/chats/' %} admin-nav__link--active{% endif %}" href="{% url 'chats' %}">Tin nhắn</a>
             <a class="admin-nav__link{% if request.path == '/admin/users/' %} admin-nav__link--active{% endif %}" href="{% url 'users' %}">Người dùng</a>
             <a class="admin-nav__link{% if request.path|slice:':15' == '/admin/setting/' or request.path == '/admin/profile/' %} admin-nav__link--active{% endif %}" href="{% url 'profile' %}">Cài đặt</a>
         </nav>
@@ -20,11 +19,8 @@
     </div>
     <div class="command-overlay" id="search-panel" hidden>
         <div class="command-dialog" role="dialog" aria-modal="true" aria-label="Tìm kiếm"><div class="command-input-wrap"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 21-4.34-4.34"></path><circle cx="11" cy="11" r="8"></circle></svg><input id="command-input" type="search" placeholder="Nhập để tìm kiếm..." autocomplete="off" aria-label="Tìm kiếm"><kbd>ESC</kbd></div>
-            <div class="command-list" id="command-list">
-                <section class="command-group" data-group><h2>Điều hướng</h2><button class="command-item" type="button" data-route="{% url 'dashboard-slash' %}" data-search="trang chu tong quan"><span class="command-item__arrow">→</span>Bảng điều khiển</button><button class="command-item" type="button" data-route="{% url 'chats' %}" data-search="chat tin nhan"><span class="command-item__arrow">→</span>Tin nhắn</button><button class="command-item" type="button" data-route="{% url 'users' %}" data-search="nguoi dung user"><span class="command-item__arrow">→</span>Người dùng</button><button class="command-item" type="button" data-route="{% url 'students' %}" data-search="hoc vien student"><span class="command-item__arrow">→</span>Học viên</button></section>
-                <section class="command-group" data-group><h2>Nội dung</h2><button class="command-item" type="button" data-route="{% url 'management-page' module='slides' %}" data-search="slide banner"><span class="command-item__arrow">→</span>Trình chiếu</button><button class="command-item" type="button" data-route="{% url 'management-page' module='contacts' %}" data-search="contact lien he"><span class="command-item__arrow">→</span>Phản hồi liên hệ</button><button class="command-item" type="button" data-route="{% url 'management-page' module='blog' %}" data-search="bai viet"><span class="command-item__arrow">→</span>Blog</button></section>
-                <section class="command-group" data-group><h2>Cài đặt</h2><button class="command-item" type="button" data-route="{% url 'profile' %}" data-search="profile ho so"><span class="command-item__arrow">→</span>Hồ sơ</button><button class="command-item" type="button" data-route="{% url 'account-settings' %}" data-search="account tai khoan"><span class="command-item__arrow">→</span>Tài khoản</button><button class="command-item" type="button" data-route="{% url 'security-settings' %}" data-search="security bao mat"><span class="command-item__arrow">→</span>Bảo mật</button><button class="command-item" type="button" data-route="{% url 'appearance-settings' %}" data-search="appearance giao dien"><span class="command-item__arrow">→</span>Giao diện</button></section>
-            </div>
+            {# Danh sách được dashboard.js dựng từ thanh bên để mọi trang đều tìm thấy. #}
+            <div class="command-list" id="command-list"><p class="command-empty" data-command-empty hidden>Không tìm thấy trang phù hợp.</p></div>
         </div>
     </div>
 </header>

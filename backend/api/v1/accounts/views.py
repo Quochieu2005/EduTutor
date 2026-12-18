@@ -21,6 +21,7 @@ from .serializers import (
 from accounts.cloudinary_media import delete_asset, upload_user_avatar
 from accounts.documents import Parent, Student, User
 from accounts.email_registry import ACCOUNT_LABELS, email_owners
+from core.account_lifecycle import delete_own_account
 from mongoengine.errors import NotUniqueError
 from .services import (
     PasswordResetTokenError, SocialTokenError, admin_token_pair, clerk_exchange, login_user, refresh_token_pair,
@@ -380,6 +381,29 @@ class LogoutView(APIView):
 class MeView(APIView):
     authentication_classes = [MongoJWTAuthentication]
     permission_classes = [permissions.IsAuthenticated]
+
+    def get_throttles(self):
+        # Deleting asks for the password, so guesses are limited like sign-in.
+        if getattr(getattr(self, 'request', None), 'method', None) == 'DELETE':
+            return [LoginThrottle()]
+        return super().get_throttles()
+
+    @extend_schema(tags=['Tài khoản'], responses={200: MessageSerializer})
+    def delete(self, request):
+        user = request.user.user
+        if not isinstance(user, User):
+            return Response(
+                {'detail': 'Tài khoản này không thể tự xóa trên website.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        data = request.data if isinstance(request.data, dict) else {}
+        if user.oauth_provider in (None, 'local') and not user.check_password(str(data.get('password') or '')):
+            return Response({'detail': 'Mật khẩu hiện tại không đúng.'}, status=400)
+        try:
+            delete_own_account(user)
+        except ValueError as error:
+            return Response({'detail': str(error)}, status=409)
+        return Response({'message': 'Đã xóa tài khoản.'})
 
     @extend_schema(tags=['Tài khoản'], responses={200: UserSerializer})
     def get(self, request):

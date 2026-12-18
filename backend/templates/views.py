@@ -2652,6 +2652,11 @@ def tutor_application_onboarding(request, application_id):
             status == 'processing' and not getattr(application, 'onboarded_tutor', None)
         ):
             tutor, temporary_password = _create_tutor_from_application(application)
+            # The trial already proved one subject; without it the new tutor
+            # is public but shows up under no subject.
+            subject = _trial_subject_of(application)
+            if subject is not None and TutorSubject.objects(tutor=tutor).first() is None:
+                TutorSubject(tutor=tutor, subject=subject, level=application.trial_level or None).save()
             application.onboarded_tutor = tutor
             application.trial_tutor = None
             application.onboarding_status = 'processing'
@@ -4276,7 +4281,7 @@ def profile(request):
         except NotUniqueError:
             return render(request, 'admin/setting/profile.html', {
                 'profile': submitted,
-                'form_error': 'Không thể cập nhật Profile lúc này.',
+                'form_error': 'Không thể cập nhật hồ sơ lúc này.',
             }, status=409)
         except ValidationError:
             return render(request, 'admin/setting/profile.html', {
@@ -4285,7 +4290,7 @@ def profile(request):
             }, status=400)
 
         record_admin_activity(request, 'update_profile', admin)
-        messages.success(request, 'Thông tin Profile đã được cập nhật.')
+        messages.success(request, 'Hồ sơ đã được cập nhật.')
         return redirect('profile')
 
     profile_data = {

@@ -34,7 +34,6 @@ export function Header() {
   const moreButtonRef = useRef<HTMLButtonElement>(null);
 
   const isHome = pathname === "/" || pathname === "/Home";
-  const isClassCreate = pathname === "/classes/create";
   const isClasses = pathname === "/classes";
   const isTutors = pathname === "/tutors" || pathname.startsWith("/tutors/");
   const isRecruitment = pathname === "/recruitment" || pathname.startsWith("/recruitment/");
@@ -44,7 +43,7 @@ export function Header() {
     ...(actorType === "tutor" ? [] : [{ label: "Đội ngũ gia sư", href: "/tutors", isActive: isTutors, isAnchor: false }]),
     { label: "Nhận lớp", href: "/classes", isActive: isClasses, isAnchor: false },
     { label: "Tuyển dụng", href: "/recruitment", isActive: isRecruitment, isAnchor: false },
-    { label: "Liên hệ", href: "/classes/create", isActive: isClassCreate, isAnchor: false },
+    { label: "Liên hệ", href: "#contact", isActive: false, isAnchor: true },
   ];
 
   // Close more menu on click outside

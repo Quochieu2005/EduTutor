@@ -5,7 +5,7 @@ import Link from "@/components/AppLink";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useEduClerk, useEduUser } from "@/lib/auth";
-import { AUTH_SESSION_EVENT, clearAuthSession, getAuthSession, isAuthSignOutInProgress, saveAuthSession, type ActorType } from "@/lib/auth-session";
+import { AUTH_SESSION_EVENT, beginAuthSignOut, clearAuthSession, getAuthSession, isAuthSignOutInProgress, saveAuthSession, type ActorType } from "@/lib/auth-session";
 import { edututorApi } from "@/lib/edututor-api";
 import type { LessonSession, PostedClassWithApplications } from "@/lib/edututor-api";
 import { toast } from "@/lib/toast";
@@ -17,13 +17,18 @@ import { PasswordInput } from "@/components/PasswordInput";
 import { TutorPortal } from "@/components/tutor/TutorPortal";
 import { ActualScheduleCalendar, LessonCard, WeeklyTimetable } from "@/components/lessons/LessonCard";
 import { ScheduleProposalForm } from "@/components/lessons/ScheduleProposalForm";
-import { AppstoreOutlined, BookOutlined, CalendarOutlined, LockOutlined, LogoutOutlined, TableOutlined, UserOutlined } from "@ant-design/icons";
+import { ComplaintPanel } from "@/components/account/ComplaintPanel";
+import { NotificationPanel } from "@/components/account/NotificationPanel";
+import { ReviewPanel } from "@/components/account/ReviewPanel";
+import { TuitionPanel } from "@/components/account/TuitionPanel";
+import { AppstoreOutlined, BellOutlined, BookOutlined, CalendarOutlined, ExclamationCircleOutlined, LockOutlined, LogoutOutlined, StarOutlined, TableOutlined, UserOutlined, WalletOutlined } from "@ant-design/icons";
 export default function ProfilePage() {
   const { isLoaded, isSignedIn, user } = useEduUser();
   const { signOut } = useEduClerk();
   const router = useRouter();
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const [deleteConfirmation, setDeleteConfirmation] = useState("");
+  const [deletePassword, setDeletePassword] = useState("");
+  const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   // The server cannot read browser session storage. Start from the same value
   // on server and client, then resolve the signed actor in the effect below;
@@ -38,7 +43,7 @@ export default function ProfilePage() {
   const [profileLoaded, setProfileLoaded] = useState(false);
   const [passwordForm, setPasswordForm] = useState({ current_password: "", new_password: "", confirm_password: "" });
   const [passwordSaving, setPasswordSaving] = useState(false);
-  const [userTab, setUserTab] = useState<"overview" | "profile" | "applications" | "lessons" | "schedule" | "timetable" | "security">("overview");
+  const [userTab, setUserTab] = useState<"overview" | "profile" | "applications" | "lessons" | "schedule" | "timetable" | "tuition" | "reviews" | "complaints" | "notifications" | "security">("overview");
   const [learnerRequests, setLearnerRequests] = useState<LessonRequest[]>([]);
   const [learnerSessions, setLearnerSessions] = useState<LessonSession[]>([]);
   const [learnerRequestsLoading, setLearnerRequestsLoading] = useState(false);
@@ -294,15 +299,27 @@ export default function ProfilePage() {
     }
   }, [authResolved, isLoaded, isSignedIn, router]);
 
-  const handleDeleteAccount = async () => {
-    if (!user || deleteConfirmation !== "Delete account") return;
+  const closeDeleteDialog = () => {
+    setDeleteDialogOpen(false);
+    setDeletePassword("");
+    setDeleteError(null);
+  };
+
+  const handleDeleteAccount = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setDeleting(true);
     setDeleteError(null);
     try {
-      await user.delete();
-      await signOut();
+      await edututorApi.deleteAccount(deletePassword);
+      // Stops the signed-out guard above from sending the visitor to /login.
+      beginAuthSignOut();
+      clearAuthSession();
+      toast.success("Đã xóa tài khoản.");
       router.replace("/");
-    } catch {
-      setDeleteError("Hiện bạn chưa thể tự xóa tài khoản trên website. Vui lòng liên hệ hotline EduTutor 0931 44 9696 để được hỗ trợ.");
+    } catch (error) {
+      const detail = (error as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
+      setDeleteError(typeof detail === "string" ? detail : "Không thể xóa tài khoản. Vui lòng thử lại.");
+      setDeleting(false);
     }
   };
 
@@ -322,6 +339,10 @@ export default function ProfilePage() {
       { key: "lessons" as const, label: "Chốt lịch & buổi học", icon: <CalendarOutlined /> },
       { key: "schedule" as const, label: "Lịch học", icon: <CalendarOutlined /> },
       { key: "timetable" as const, label: "Thời khóa biểu", icon: <TableOutlined /> },
+      { key: "tuition" as const, label: "Học phí", icon: <WalletOutlined /> },
+      { key: "reviews" as const, label: "Đánh giá gia sư", icon: <StarOutlined /> },
+      { key: "complaints" as const, label: "Khiếu nại", icon: <ExclamationCircleOutlined /> },
+      { key: "notifications" as const, label: "Thông báo", icon: <BellOutlined /> },
     ] : []),
     { key: "security" as const, label: "Bảo mật", icon: <LockOutlined /> },
   ];
@@ -355,7 +376,7 @@ export default function ProfilePage() {
       <Header />
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
 
-        <div className={hasAccountSidebar ? "grid gap-6 lg:grid-cols-[250px_minmax(0,1fr)]" : "space-y-6"}>
+        <div className={hasAccountSidebar ? "grid grid-cols-1 gap-6 lg:grid-cols-[250px_minmax(0,1fr)]" : "space-y-6"}>
           {hasAccountSidebar && <aside className="h-fit rounded-2xl border border-slate-200 bg-white p-4 shadow-xs lg:sticky lg:top-24">
             <div className="flex items-center gap-3 border-b border-slate-100 px-2 pb-4">
               <div className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-xl bg-blue-600 font-bold text-white">
@@ -363,8 +384,8 @@ export default function ProfilePage() {
               </div>
               <div className="min-w-0"><p className="truncate text-sm font-bold text-slate-900">{profileName}</p><p className="truncate text-xs text-slate-500">{roleLabel}</p></div>
             </div>
-            <nav className="mt-3 space-y-1" aria-label="Quản lý tài khoản">
-              {accountNavigation.map((item) => <button key={item.key} type="button" onClick={() => setUserTab(item.key)} className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold transition-colors ${userTab === item.key ? "bg-blue-600 text-white shadow-sm" : "text-slate-600 hover:bg-blue-50 hover:text-blue-700"}`}><span>{item.icon}</span>{item.label}</button>)}
+            <nav className="mt-3 flex gap-1 overflow-x-auto lg:block lg:space-y-1" aria-label="Quản lý tài khoản">
+              {accountNavigation.map((item) => <button key={item.key} type="button" onClick={() => setUserTab(item.key)} className={`flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold transition-colors lg:w-full ${userTab === item.key ? "bg-blue-600 text-white shadow-sm" : "text-slate-600 hover:bg-blue-50 hover:text-blue-700"}`}><span>{item.icon}</span>{item.label}</button>)}
             </nav>
             <button type="button" onClick={() => void signOut()} className="mt-4 flex w-full items-center gap-3 border-t border-slate-100 px-3 pt-4 text-sm font-semibold text-slate-600 hover:text-rose-600"><LogoutOutlined />Đăng xuất</button>
           </aside>}
@@ -472,6 +493,13 @@ export default function ProfilePage() {
           {learnerRequestsLoading ? <p className="rounded-2xl bg-white py-8 text-center text-sm text-slate-500">Đang tải thời khóa biểu...</p> : <WeeklyTimetable sessions={learnerSessions} role="learner" />}
         </section>}
 
+        {isLearner && ["tuition", "reviews", "complaints", "notifications"].includes(userTab) && <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-xs">
+          {userTab === "tuition" && <TuitionPanel />}
+          {userTab === "reviews" && <ReviewPanel />}
+          {userTab === "complaints" && <ComplaintPanel actor="learner" />}
+          {userTab === "notifications" && <NotificationPanel actor="learner" />}
+        </section>}
+
         {actorType === "admin" && (
           <section className="bg-white rounded-2xl border border-gray-200 shadow-xs p-6 space-y-5">
             <div className="border-b border-gray-100 pb-4"><h2 className="text-xl font-bold">Tài khoản quản trị</h2><p className="text-xs text-gray-500 mt-1">Bạn đang đăng nhập giao diện người dùng bằng tài khoản Admin.</p></div>
@@ -496,10 +524,10 @@ export default function ProfilePage() {
             <label className="text-sm font-semibold">Xác nhận mật khẩu mới<PasswordInput required autoComplete="new-password" minLength={8} value={passwordForm.confirm_password} onChange={(event) => setPasswordForm((current) => ({ ...current, confirm_password: event.target.value }))} className="mt-2 h-11 w-full rounded-xl border border-slate-200 px-3 font-normal outline-none focus:border-blue-500" /></label>
             <div className="flex items-end"><button disabled={passwordSaving} className="h-11 rounded-xl bg-slate-900 px-5 text-sm font-bold text-white hover:bg-slate-800 disabled:opacity-60">{passwordSaving ? "Đang cập nhật..." : "Đổi mật khẩu"}</button></div>
           </form>}
-          <div className="pt-4 border-t border-gray-100 flex items-center justify-between gap-4">
-            <div><strong className="text-sm">Xóa tài khoản</strong><p className="text-xs text-gray-500 mt-1">Hành động này là vĩnh viễn. Hiện cần liên hệ hotline EduTutor để xóa tài khoản.</p></div>
-            <button type="button" onClick={() => setDeleteDialogOpen(true)} className="text-sm font-semibold text-rose-600 hover:text-rose-700 cursor-pointer">Xóa tài khoản</button>
-          </div>
+          {hasAccountSidebar && <div className="pt-4 border-t border-gray-100 flex items-center justify-between gap-4">
+            <div><strong className="text-sm">Xóa tài khoản</strong><p className="text-xs text-gray-500 mt-1">Hành động này là vĩnh viễn. Tài khoản đã có buổi học hoặc hóa đơn cần liên hệ EduTutor.</p></div>
+            <button type="button" onClick={() => setDeleteDialogOpen(true)} className="shrink-0 text-sm font-semibold text-rose-600 hover:text-rose-700 cursor-pointer">Xóa tài khoản</button>
+          </div>}
         </section>}
           </div>
         </div>
@@ -507,14 +535,15 @@ export default function ProfilePage() {
 
       {deleteDialogOpen && (
         <div className="fixed inset-0 z-[80] bg-gray-950/50 p-4 flex items-center justify-center">
-          <div role="dialog" aria-modal="true" aria-labelledby="delete-account-title" className="w-full max-w-lg bg-white rounded-2xl p-6 shadow-2xl space-y-5">
-            <div><h2 id="delete-account-title" className="text-xl font-bold">Xóa tài khoản</h2><p className="text-sm text-gray-500 mt-1">Dữ liệu liên quan có thể được giữ lại theo chính sách hệ thống.</p><p className="text-sm text-rose-600 mt-2">Hành động này là vĩnh viễn và không thể hoàn tác.</p></div>
-            <label className="block text-sm font-semibold">Nhập <code>Delete account</code> để tiếp tục.
-              <input value={deleteConfirmation} onChange={(e) => setDeleteConfirmation(e.target.value)} placeholder="Delete account" className="mt-2 w-full p-3 rounded-xl border border-gray-200 font-normal focus:outline-hidden focus:border-rose-400" />
+          <form onSubmit={handleDeleteAccount} role="dialog" aria-modal="true" aria-labelledby="delete-account-title" className="w-full max-w-lg bg-white rounded-2xl p-6 shadow-2xl space-y-5">
+            <div><h2 id="delete-account-title" className="text-xl font-bold">Xóa tài khoản</h2><p className="text-sm text-rose-600 mt-2">Tài khoản và hồ sơ của bạn sẽ bị xóa vĩnh viễn, không thể hoàn tác.</p></div>
+            <label className="block text-sm font-semibold">Nhập mật khẩu để xác nhận
+              <PasswordInput autoFocus autoComplete="current-password" value={deletePassword} onChange={(event) => setDeletePassword(event.target.value)} className="mt-2 h-11 w-full rounded-xl border border-gray-200 px-3 font-normal outline-none focus:border-rose-400" />
+              <span className="mt-1 block text-xs font-normal text-gray-500">Đăng nhập bằng Google hoặc Facebook thì để trống.</span>
             </label>
-            {deleteError && <p className="text-xs text-rose-600">{deleteError}</p>}
-            <div className="flex justify-end gap-3"><button type="button" onClick={() => setDeleteDialogOpen(false)} className="px-4 py-2.5 text-sm font-semibold">Hủy</button><button type="button" disabled={deleteConfirmation !== "Delete account"} onClick={handleDeleteAccount} className="px-4 py-2.5 rounded-xl bg-rose-500 text-white text-sm font-bold disabled:opacity-40 disabled:cursor-not-allowed">Xóa tài khoản</button></div>
-          </div>
+            {deleteError && <p role="alert" className="text-sm text-rose-600">{deleteError}</p>}
+            <div className="flex justify-end gap-3"><button type="button" onClick={closeDeleteDialog} className="px-4 py-2.5 text-sm font-semibold">Hủy</button><button disabled={deleting} className="px-4 py-2.5 rounded-xl bg-rose-600 text-white text-sm font-bold disabled:opacity-60">{deleting ? "Đang xóa..." : "Xóa vĩnh viễn"}</button></div>
+          </form>
         </div>
       )}
       <Footer />

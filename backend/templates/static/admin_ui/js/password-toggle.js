@@ -11,7 +11,7 @@
         const isHidden = passwordInput.type === 'password';
         passwordInput.type = isHidden ? 'text' : 'password';
         toggleButton.setAttribute('aria-pressed', String(isHidden));
-        toggleButton.setAttribute('aria-label', isHidden ? 'Hide password' : 'Show password');
+        toggleButton.setAttribute('aria-label', isHidden ? 'Ẩn mật khẩu' : 'Hiện mật khẩu');
         toggleButton.innerHTML = isHidden ? eyeIcon : eyeOffIcon;
     });
 
@@ -19,7 +19,7 @@
         if (!event.persisted) return;
         passwordInput.type = 'password';
         toggleButton.setAttribute('aria-pressed', 'false');
-        toggleButton.setAttribute('aria-label', 'Show password');
+        toggleButton.setAttribute('aria-label', 'Hiện mật khẩu');
         toggleButton.innerHTML = eyeOffIcon;
     });
 })();

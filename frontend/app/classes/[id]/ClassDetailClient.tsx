@@ -175,7 +175,7 @@ export function ClassDetailClient({ initialClass }: ClassDetailClientProps) {
                     className="mt-2 w-full resize-none rounded-xl border border-slate-200 px-3 py-2 text-sm font-normal outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                   />
                 </label>
-                <p className="text-xs text-slate-500">Đề nghị sẽ được lưu trên hệ thống và gửi tới Admin để theo dõi.</p>
+                <p className="text-xs text-slate-500">Đề nghị sẽ được lưu trên hệ thống và gửi tới EduTutor để theo dõi.</p>
                 <div className="flex justify-end gap-3 border-t border-slate-100 pt-4">
                   <button type="button" disabled={isApplying} onClick={() => setIsApplyModalOpen(false)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-50">Hủy</button>
                   <button type="submit" disabled={isApplying} className="rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-blue-700 disabled:cursor-wait disabled:opacity-60">
@@ -246,7 +246,7 @@ export function ClassDetailClient({ initialClass }: ClassDetailClientProps) {
               ) : classItem.status === "needing" && classItem.postedByType !== "admin" ? (
                 <p className="mt-2 text-xs font-semibold text-slate-500">Chỉ gia sư được cấp tài khoản mới có thể đề nghị dạy lớp này.</p>
               ) : classItem.postedByType === "admin" ? (
-                <p className="mt-2 text-xs font-semibold text-slate-500">Tin tuyển dụng do Admin đăng · xem thông tin tại trang Tuyển dụng</p>
+                <p className="mt-2 text-xs font-semibold text-slate-500">Tin tuyển dụng do EduTutor đăng · xem thông tin tại trang Tuyển dụng</p>
               ) : (
                 <p className="mt-2 text-xs font-semibold text-slate-500">Lớp đã đóng nhận đề nghị.</p>
               )}

@@ -22,7 +22,11 @@ from .serializers import (
     ComplaintCreateSerializer, ComplaintSerializer, ReviewCreateSerializer, ReviewSerializer,
     TutorQuestionAnswerSerializer, TutorQuestionCreateSerializer, TutorQuestionSerializer,
 )
-from .services import complaint_payload, create_complaint, question_payload, review_payload
+from .services import (
+    complaint_payload, complaint_target_allowed, create_complaint, question_payload, review_payload,
+)
+
+FOREIGN_TARGET = {'target_id': ['Không tìm thấy mục được khiếu nại trong dữ liệu của bạn.']}
 
 
 @method_decorator(cache_page(30), name='dispatch')
@@ -45,6 +49,16 @@ class TutorReviewListView(APIView):
 class StudentReviewCreateView(APIView):
     authentication_classes = [MongoJWTAuthentication]
     permission_classes = [permissions.IsAuthenticated]
+
+    @extend_schema(tags=['Đánh giá & Khiếu nại'], responses={200: ReviewSerializer(many=True)})
+    def get(self, request):
+        """The learner's own reviews, so the website knows which lessons are done."""
+        try:
+            student = student_for_user(request.user.user)
+        except PaymentApiError:
+            return Response([])
+        reviews = Review.objects(student=student).order_by('-created_at').select_related()
+        return Response([review_payload(review) for review in reviews])
 
     @extend_schema(tags=['Đánh giá & Khiếu nại'], request=ReviewCreateSerializer, responses={201: ReviewSerializer})
     def post(self, request):
@@ -197,6 +211,8 @@ class StudentComplaintListCreateView(APIView):
             student = self._student(request)
         except PaymentApiError as error:
             return Response({'detail': str(error)}, status=403)
+        if not complaint_target_allowed('student', student, serializer.validated_data):
+            return Response(FOREIGN_TARGET, status=400)
         complaint = create_complaint(actor_type='student', actor=student, values=serializer.validated_data)
         return Response(complaint_payload(complaint), status=status.HTTP_201_CREATED)
 
@@ -215,6 +231,8 @@ class TutorComplaintListCreateView(APIView):
     def post(self, request):
         serializer = ComplaintCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        if not complaint_target_allowed('tutor', request.user.tutor, serializer.validated_data):
+            return Response(FOREIGN_TARGET, status=400)
         complaint = create_complaint(
             actor_type='tutor', actor=request.user.tutor, values=serializer.validated_data,
         )

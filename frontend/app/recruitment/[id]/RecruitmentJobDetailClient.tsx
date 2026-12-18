@@ -156,7 +156,7 @@ export default function RecruitmentJobDetailClient({ slug }: { slug: string }) {
     return (
       <><Header /><main className="mx-auto min-h-[55vh] max-w-3xl px-4 py-20 text-center">
         <h1 className="text-2xl font-bold text-slate-900">Không tìm thấy tin tuyển dụng</h1>
-        <p className="mt-2 text-sm text-slate-600">Đường dẫn này không phải tin tuyển dụng do Admin đăng hoặc tin đã đóng.</p>
+        <p className="mt-2 text-sm text-slate-600">Đường dẫn này không phải tin tuyển dụng do EduTutor đăng hoặc tin đã đóng.</p>
         <Link href="/recruitment" className="mt-6 inline-flex rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white hover:bg-blue-700">Về trang tuyển dụng</Link>
       </main><Footer /></>
     );
@@ -190,7 +190,7 @@ export default function RecruitmentJobDetailClient({ slug }: { slug: string }) {
               <p className="mt-3 whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-sm leading-7 text-slate-600">{job.description}</p>
             </div>
             <div className="mt-8 rounded-2xl border border-blue-100 bg-blue-50 p-4 text-sm leading-6 text-blue-900">
-              Đây là thông báo tuyển gia sư do Admin EduTutor đăng. Gia sư gửi CV tại biểu mẫu bên cạnh; không dùng luồng “Đề nghị dạy” của bảng Nhận lớp.
+              Đây là thông báo tuyển gia sư do EduTutor đăng. Gia sư gửi CV tại biểu mẫu bên cạnh; không dùng luồng “Đề nghị dạy” của bảng Nhận lớp.
             </div>
           </section>
 

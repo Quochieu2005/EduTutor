@@ -9,6 +9,34 @@
 	const searchButton = document.querySelector('#search-button');
 	const searchPanel = document.querySelector('#search-panel');
 	const searchInput = document.querySelector('#command-input');
+	const commandList = document.querySelector('#command-list');
+	const commandEmpty = commandList?.querySelector('[data-command-empty]');
+	sidebar?.querySelectorAll('.admin-sidebar__group').forEach((source) => {
+		const links = [...source.querySelectorAll('a.admin-sidebar__link, a.admin-sidebar__sub-link')]
+			.filter((link) => link.getAttribute('href') !== '#');
+		if (!commandList || !links.length) return;
+		const group = document.createElement('section');
+		group.className = 'command-group';
+		group.dataset.group = '';
+		const heading = document.createElement('h2');
+		heading.textContent = source.querySelector('h2')?.textContent || '';
+		group.append(heading);
+		links.forEach((link) => {
+			const parent = link.closest('details')?.querySelector('summary span')?.textContent.trim();
+			const label = link.querySelector('span')?.textContent.trim() || '';
+			const item = document.createElement('button');
+			item.type = 'button';
+			item.className = 'command-item';
+			item.dataset.route = link.getAttribute('href');
+			item.dataset.search = heading.textContent;
+			const arrow = document.createElement('span');
+			arrow.className = 'command-item__arrow';
+			arrow.textContent = '→';
+			item.append(arrow, parent ? `${parent}: ${label}` : label);
+			group.append(item);
+		});
+		commandList.append(group);
+	});
         const allCommandItems = [...document.querySelectorAll('.command-item')];
         const commandItems = allCommandItems.filter(
                 (item) => item.dataset.route || item.dataset.themeCommand,
@@ -363,7 +391,8 @@
 		const normalizeSearchText = (value) => value
 			.normalize('NFD')
 			.replace(/[\u0300-\u036f]/g, '')
-			.toLocaleLowerCase('vi');
+			.toLocaleLowerCase('vi')
+			.replace(/đ/g, 'd');
 
 		searchInput?.addEventListener('input', () => {
 			const query = normalizeSearchText(searchInput.value.trim());
@@ -374,6 +403,7 @@
 		searchPanel.querySelectorAll('[data-group]').forEach((group) => {
 			group.classList.toggle('is-hidden', !group.querySelector('.command-item:not([hidden])'));
 		});
+		if (commandEmpty) commandEmpty.hidden = visibleItems().length > 0;
 		selectItem(0);
 	});
 

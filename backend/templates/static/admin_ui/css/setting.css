@@ -1016,3 +1016,12 @@ header.z-50.h-16 > .profile-command-overlay[hidden] {
     overflow: visible;
   }
 }
+
+.appearance-theme-options {
+  flex-wrap: wrap;
+}
+
+.setting-content,
+.appearance-themes {
+  min-width: 0;
+}
