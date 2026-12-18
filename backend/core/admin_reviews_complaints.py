@@ -8,6 +8,7 @@ from django.core.mail import send_mail
 from django.shortcuts import redirect
 from mongoengine import ValidationError
 
+from core.validation import error_text
 from core.admin_audit import record_admin_activity
 from core.documents import Complaint
 from lessons.documents import Review, TutorQuestion
@@ -219,7 +220,7 @@ def review_complaint_update(request, record_key):
             record.handled_by = request.admin_account
         record.save()
     except (ValueError, ValidationError) as exc:
-        messages.error(request, str(exc) or 'Không thể cập nhật phản hồi.')
+        messages.error(request, error_text(exc, 'Không thể cập nhật phản hồi.'))
     except Exception:
         messages.error(request, 'Không thể gửi email. Vui lòng kiểm tra cấu hình SMTP rồi thử lại.')
     else:

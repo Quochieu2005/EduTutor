@@ -23,6 +23,14 @@ _DEFAULT_ERROR_MESSAGES = {
     'You do not have permission to perform this action.': 'Bạn không có quyền thực hiện thao tác này.',
     'Not found.': 'Không tìm thấy dữ liệu yêu cầu.',
     'JSON parse error - Expecting value: line 1 column 1 (char 0)': 'Dữ liệu gửi lên không đúng định dạng JSON.',
+    'This value does not match the required pattern.': 'Giá trị không đúng định dạng.',
+    'The submitted data was not a file. Check the encoding type on the form.': 'Vui lòng chọn một tệp hợp lệ.',
+    'Upload a valid image. The file you uploaded was either not an image or a corrupted image.': 'Tệp ảnh không hợp lệ.',
+    'Must be a valid boolean.': 'Vui lòng nhập giá trị đúng hoặc sai hợp lệ.',
+    'Incorrect authentication credentials.': 'Thông tin đăng nhập không chính xác.',
+    'Given token not valid for any token type': 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.',
+    'Malformed request.': 'Yêu cầu gửi lên không đúng định dạng.',
+    'Could not satisfy the request Accept header.': 'Máy chủ không trả được định dạng dữ liệu yêu cầu.',
 }
 
 
@@ -39,6 +47,12 @@ def _translate_error(value):
     if value.startswith('JSON parse error'):
         return 'Dữ liệu gửi lên không đúng định dạng JSON.'
     patterns = (
+        (r'^Request was throttled\..*?(\d+) seconds?\.$', r'Bạn đã gửi quá nhiều lần. Vui lòng thử lại sau \1 giây.'),
+        (r'^Request was throttled\.$', 'Bạn đã gửi quá nhiều lần. Vui lòng thử lại sau.'),
+        (r'^Ensure this field has at least (\d+) characters?\.$', r'Trường này phải có ít nhất \1 ký tự.'),
+        (r'^"(.*)" is not a valid choice\.$', r'"\1" không phải lựa chọn hợp lệ.'),
+        (r'^Expected a list of items but got type .*$', 'Dữ liệu phải là một danh sách.'),
+        (r'^Unsupported media type .*$', 'Định dạng dữ liệu gửi lên không được hỗ trợ.'),
         (r'^Ensure this value has at least (\d+) characters?\.$', r'Giá trị phải có ít nhất \1 ký tự.'),
         (r'^Ensure this value has at most (\d+) characters?\.$', r'Giá trị không được vượt quá \1 ký tự.'),
         (r'^Ensure this field has no more than (\d+) characters?\.$', r'Trường này không được vượt quá \1 ký tự.'),

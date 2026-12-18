@@ -13,6 +13,7 @@ import { API_DATA_CHANGED_EVENT, getLessons, proposeLessonSchedule, updateLesson
 import type { LessonRequest, ScheduleProposalPayload } from "@/lib/types";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
+import { PasswordInput } from "@/components/PasswordInput";
 import { TutorPortal } from "@/components/tutor/TutorPortal";
 import { ActualScheduleCalendar, LessonCard, WeeklyTimetable } from "@/components/lessons/LessonCard";
 import { ScheduleProposalForm } from "@/components/lessons/ScheduleProposalForm";
@@ -491,9 +492,9 @@ export default function ProfilePage() {
           </div>
           {hasAccountSidebar && <form onSubmit={handlePasswordChange} className="grid gap-4 border-t border-gray-100 pt-4 sm:grid-cols-2">
             <h3 className="font-bold sm:col-span-2">Đổi mật khẩu</h3>
-            <label className="text-sm font-semibold">Mật khẩu hiện tại<input required type="password" value={passwordForm.current_password} onChange={(event) => setPasswordForm((current) => ({ ...current, current_password: event.target.value }))} className="mt-2 h-11 w-full rounded-xl border border-slate-200 px-3 font-normal outline-none focus:border-blue-500" /></label>
-            <label className="text-sm font-semibold">Mật khẩu mới<input required type="password" minLength={8} value={passwordForm.new_password} onChange={(event) => setPasswordForm((current) => ({ ...current, new_password: event.target.value }))} className="mt-2 h-11 w-full rounded-xl border border-slate-200 px-3 font-normal outline-none focus:border-blue-500" /></label>
-            <label className="text-sm font-semibold">Xác nhận mật khẩu mới<input required type="password" minLength={8} value={passwordForm.confirm_password} onChange={(event) => setPasswordForm((current) => ({ ...current, confirm_password: event.target.value }))} className="mt-2 h-11 w-full rounded-xl border border-slate-200 px-3 font-normal outline-none focus:border-blue-500" /></label>
+            <label className="text-sm font-semibold">Mật khẩu hiện tại<PasswordInput required autoComplete="current-password" value={passwordForm.current_password} onChange={(event) => setPasswordForm((current) => ({ ...current, current_password: event.target.value }))} className="mt-2 h-11 w-full rounded-xl border border-slate-200 px-3 font-normal outline-none focus:border-blue-500" /></label>
+            <label className="text-sm font-semibold">Mật khẩu mới<PasswordInput required autoComplete="new-password" minLength={8} value={passwordForm.new_password} onChange={(event) => setPasswordForm((current) => ({ ...current, new_password: event.target.value }))} className="mt-2 h-11 w-full rounded-xl border border-slate-200 px-3 font-normal outline-none focus:border-blue-500" /></label>
+            <label className="text-sm font-semibold">Xác nhận mật khẩu mới<PasswordInput required autoComplete="new-password" minLength={8} value={passwordForm.confirm_password} onChange={(event) => setPasswordForm((current) => ({ ...current, confirm_password: event.target.value }))} className="mt-2 h-11 w-full rounded-xl border border-slate-200 px-3 font-normal outline-none focus:border-blue-500" /></label>
             <div className="flex items-end"><button disabled={passwordSaving} className="h-11 rounded-xl bg-slate-900 px-5 text-sm font-bold text-white hover:bg-slate-800 disabled:opacity-60">{passwordSaving ? "Đang cập nhật..." : "Đổi mật khẩu"}</button></div>
           </form>}
           <div className="pt-4 border-t border-gray-100 flex items-center justify-between gap-4">

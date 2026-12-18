@@ -18,7 +18,7 @@ from mongoengine.errors import NotUniqueError
 from mongoengine.queryset.visitor import Q
 
 from accounts.documents import (
-    Admin, Parent, Student, User, UserEmailVerificationToken, UserPasswordResetToken,
+    Admin, Parent, Student, User, UserPasswordResetToken,
 )
 from accounts.email_registry import assert_email_available, email_owners
 from tutors.documents import Tutor, TutorPasswordResetToken
@@ -26,14 +26,6 @@ from tutors.documents import Tutor, TutorPasswordResetToken
 
 class SocialTokenError(ValueError):
     """A token supplied by a social provider could not be trusted."""
-
-
-class EmailNotVerifiedError(SocialTokenError):
-    """Correct credentials, but the account's email was never verified."""
-
-
-class EmailVerificationError(ValueError):
-    """A verification link is invalid, expired, or already used."""
 
 
 class PasswordResetTokenError(ValueError):
@@ -44,12 +36,6 @@ class PasswordResetTokenError(ValueError):
 def _clerk_jwks_client(issuer):
     """Reuse Clerk's JWKS cache across exchange requests and workers."""
     return jwt.PyJWKClient(f'{issuer}/.well-known/jwks.json', cache_jwk_set=True)
-
-
-def _verification_token_digest(raw_token):
-    return salted_hmac(
-        'edututor.user-email-verification', raw_token, algorithm='sha256',
-    ).hexdigest()
 
 
 def _reset_token_digest(raw_token):
@@ -251,7 +237,6 @@ def _adopt_unverified_local_login(user):
         user.set_password(secrets.token_urlsafe(48))
         user.token_version = (user.token_version or 1) + 1
         UserPasswordResetToken.objects(user=user, is_used=False).update(set__is_used=True, set__used_at=now)
-    UserEmailVerificationToken.objects(user=user, is_used=False).update(set__is_used=True, set__used_at=now)
     # The provider has verified this address.
     user.email_verified = True
     user.email_verified_at = now
@@ -631,72 +616,6 @@ def _finish_tutor_password_reset(available_token, new_password, now):
     return tutor
 
 
-def request_email_verification(user):
-    """Email a single-use link proving the address belongs to the registrant.
-
-    Returns False when throttled or the account is already verified; raises if
-    the email cannot be sent so the caller can tell the user to retry.
-    """
-    if user.email_verified is not False:
-        return False
-    now = datetime.now(timezone.utc)
-    # Atomic cooldown shared by every worker.
-    reserved = User.objects(
-        Q(verification_resend_after=None) | Q(verification_resend_after__lte=now), id=user.id,
-    ).modify(set__verification_resend_after=now + timedelta(seconds=settings.EMAIL_VERIFICATION_RESEND_SECONDS))
-    if reserved is None:
-        return False
-    sent_last_hour = UserEmailVerificationToken.objects(
-        user=user, created_at__gt=now - timedelta(hours=1),
-    ).count()
-    if sent_last_hour >= settings.EMAIL_VERIFICATION_EMAILS_PER_HOUR:
-        return False
-
-    raw_token = secrets.token_urlsafe(32)
-    token = UserEmailVerificationToken(
-        user=user, token_digest=_verification_token_digest(raw_token),
-        expires_at=now + timedelta(seconds=settings.EMAIL_VERIFICATION_TOKEN_TTL_SECONDS),
-    ).save()
-    link = f'{settings.FRONTEND_URL}/verify-email?token={raw_token}'
-    try:
-        sent = send_mail(
-            subject='Xác minh email tài khoản EduTutor',
-            message=(
-                f'Xin chào {user.display_name or user.username},\n\n'
-                'Ai đó (có thể là bạn) vừa đăng ký tài khoản EduTutor bằng địa chỉ email này.\n'
-                'Nếu là bạn, nhấn vào liên kết dưới đây để xác minh email và kích hoạt tài khoản:\n'
-                f'{link}\n\n'
-                'Liên kết có hiệu lực trong 24 giờ và chỉ dùng được một lần.\n'
-                'Nếu bạn KHÔNG đăng ký, đừng nhấn vào liên kết; tài khoản sẽ không thể đăng nhập khi chưa được xác minh.'
-            ),
-            from_email=settings.DEFAULT_FROM_EMAIL,
-            recipient_list=[user.email],
-            fail_silently=False,
-            connection=get_connection(timeout=min(settings.EMAIL_TIMEOUT, 8)),
-        )
-        if sent != 1:
-            raise RuntimeError('Email backend did not accept the verification email.')
-    except Exception:
-        token.update(set__is_used=True, set__used_at=now)
-        raise
-    return True
-
-
-def verify_email_token(raw_token):
-    """Atomically consume a verification link and mark the email verified."""
-    now = datetime.now(timezone.utc)
-    claimed = UserEmailVerificationToken.objects(
-        token_digest=_verification_token_digest(raw_token), is_used=False, expires_at__gt=now,
-    ).modify(new=True, set__is_used=True, set__used_at=now)
-    if claimed is None:
-        raise EmailVerificationError('Liên kết xác minh không hợp lệ, đã hết hạn hoặc đã được sử dụng.')
-    user = claimed.user
-    User.objects(id=user.id).update_one(set__email_verified=True, set__email_verified_at=now)
-    UserEmailVerificationToken.objects(user=user, is_used=False).update(set__is_used=True, set__used_at=now)
-    user.reload()
-    return user
-
-
 def register_user(*, username, email, password, account_type=None, display_name=''):
     email = email.strip().lower()
     try:
@@ -712,10 +631,6 @@ def register_user(*, username, email, password, account_type=None, display_name=
         display_name=(display_name or username).strip(),
         email=email,
         oauth_provider='local',
-        # Not usable until the owner proves the address (see
-        # ``request_email_verification``); prevents pre-registering someone
-        # else's email and then holding a working login for it.
-        email_verified=False,
         # A sign-up creates only a website User.  Do not make the person a
         # student/parent until they use a learning feature.
         account_type=None,
@@ -732,8 +647,6 @@ def login_user(*, email, password):
     user = User.objects(email=email.strip().lower()).first()
     if user is None or not user.check_password(password):
         raise SocialTokenError('Email hoặc mật khẩu không chính xác.')
-    if user.email_verified is False:
-        raise EmailNotVerifiedError('Email chưa được xác minh. Hãy mở liên kết trong email đăng ký, hoặc gửi lại email xác minh.')
     return user
 
 

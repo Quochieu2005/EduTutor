@@ -407,3 +407,16 @@ class LockedLearnerTests(MongoTestCase):
         with self.assertRaises(SocialTokenError):
             ensure_student_profile(user)
         self.assertIsNone(_requester_profile(user))
+
+
+class SecondLearnerTests(MongoTestCase):
+    def test_more_than_one_website_account_can_become_a_learner(self):
+        from accounts.documents import User
+        from api.v1.accounts.services import ensure_student_profile
+
+        for name in ('an', 'binh', 'chi'):
+            user = User(username=name, email=f'{name}@example.com', email_verified=True)
+            user.set_password(PASSWORD)
+            user.save()
+            self.assertIsNotNone(ensure_student_profile(user))
+        self.assertEqual(Student.objects.count(), 3)

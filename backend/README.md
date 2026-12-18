@@ -162,5 +162,4 @@ python manage.py grant_admin_permissions --permissions all --apply
 ## Lệnh vận hành
 
 - `python manage.py ensure_mongo_indexes` tạo đủ collection và index (Render chạy lệnh này khi build).
-- `python manage.py purge_unverified_users --days 7 [--apply]` xóa tài khoản đăng ký nhưng không xác minh email.
 - Biến `TRUSTED_PROXY_COUNT`: số proxy tin cậy trước Django; xem `/admin/diagnostics/client-ip/` (Super Admin) để chọn giá trị.

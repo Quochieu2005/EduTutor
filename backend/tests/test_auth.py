@@ -1,4 +1,4 @@
-"""Registration, email verification, social linking and password recovery."""
+"""Registration, social linking and password recovery."""
 
 import re
 from unittest import mock
@@ -8,7 +8,7 @@ from rest_framework.test import APIClient
 
 from accounts.documents import User
 from api.v1.accounts.services import (
-    SocialTokenError, login_user, request_user_password_reset, reset_user_password, social_login,
+    SocialTokenError, login_user, register_user, request_user_password_reset, reset_user_password, social_login,
 )
 from tests.base import MongoTestCase
 from tutors.documents import Tutor
@@ -21,89 +21,27 @@ def token_from_last_mail():
     return re.search(r'token=([A-Za-z0-9_\-]+)', mail.outbox[-1].body).group(1)
 
 
-class RegistrationVerificationTests(MongoTestCase):
+class RegistrationTests(MongoTestCase):
     def setUp(self):
         super().setUp()
         self.client = APIClient()
 
-    def register(self, email='new@example.com', username='newuser'):
-        return self.client.post(API + 'register/', {
-            'username': username, 'display_name': 'New', 'email': email, 'password': PASSWORD,
+    def test_register_signs_in_at_once_without_sending_mail(self):
+        response = self.client.post(API + 'register/', {
+            'username': 'newuser', 'display_name': 'New', 'email': 'new@example.com', 'password': PASSWORD,
         }, format='json')
-
-    def test_register_issues_no_tokens_and_sends_a_link(self):
-        response = self.register()
         self.assertEqual(response.status_code, 201)
-        self.assertTrue(response.json()['verification_required'])
-        self.assertNotIn('access', response.json())
-        self.assertIs(User.objects(email='new@example.com').first().email_verified, False)
-        self.assertEqual(len(mail.outbox), 1)
-        self.assertEqual(mail.outbox[0].to, ['new@example.com'])
-
-    def test_unverified_account_cannot_log_in_but_wrong_password_is_not_revealed(self):
-        self.register()
-        for path in ('login/', 'login/unified/'):
-            blocked = self.client.post(API + path, {'email': 'new@example.com', 'password': PASSWORD}, format='json')
-            self.assertEqual(blocked.status_code, 403, path)
-            self.assertEqual(blocked.json()['code'], 'email_not_verified')
-        wrong = self.client.post(API + 'login/', {'email': 'new@example.com', 'password': 'wrong-pass'}, format='json')
-        self.assertEqual(wrong.status_code, 401)
-        self.assertNotIn('code', wrong.json())
-
-    def test_verification_link_is_single_use_and_logs_the_owner_in(self):
-        self.register()
-        token = token_from_last_mail()
-        response = self.client.post(API + 'email/verify/', {'token': token}, format='json')
-        self.assertEqual(response.status_code, 200)
         self.assertIn('access', response.json())
-        user = User.objects(email='new@example.com').first()
-        self.assertTrue(user.email_verified)
-        self.assertIsNotNone(user.email_verified_at)
-        self.assertEqual(self.client.post(API + 'email/verify/', {'token': token}, format='json').status_code, 400)
+        self.assertEqual(len(mail.outbox), 0)
         login = self.client.post(API + 'login/unified/', {'email': 'new@example.com', 'password': PASSWORD}, format='json')
         self.assertEqual(login.status_code, 200)
 
-    def test_other_pending_links_die_once_one_is_used(self):
-        self.register()
-        first = token_from_last_mail()
-        User.objects(email='new@example.com').update(set__verification_resend_after=None)
-        self.client.post(API + 'email/resend/', {'email': 'new@example.com'}, format='json')
-        second = token_from_last_mail()
-        self.assertNotEqual(first, second)
-        self.assertEqual(self.client.post(API + 'email/verify/', {'token': first}, format='json').status_code, 200)
-        self.assertEqual(self.client.post(API + 'email/verify/', {'token': second}, format='json').status_code, 400)
-
-    def test_garbage_token_is_rejected(self):
-        self.assertEqual(self.client.post(API + 'email/verify/', {'token': 'x' * 40}, format='json').status_code, 400)
-
-    def test_resend_has_a_cooldown_and_an_identical_reply_for_unknown_emails(self):
-        self.register()
-        known = self.client.post(API + 'email/resend/', {'email': 'new@example.com'}, format='json')
-        self.assertEqual(len(mail.outbox), 1, 'cooldown must suppress the second mail')
-        unknown = self.client.post(API + 'email/resend/', {'email': 'ghost@example.com'}, format='json')
-        self.assertEqual(known.status_code, unknown.status_code)
-        self.assertEqual(known.json(), unknown.json())
-        User.objects(email='new@example.com').update(set__verification_resend_after=None)
-        self.client.post(API + 'email/resend/', {'email': 'new@example.com'}, format='json')
-        self.assertEqual(len(mail.outbox), 2)
-
-    def test_accounts_created_before_verification_existed_still_log_in(self):
-        user = User(username='legacy', email='legacy@example.com')
+    def test_an_account_left_unverified_by_the_old_flow_can_log_in(self):
+        user = User(username='old', email='old@example.com', email_verified=False)
         user.set_password(PASSWORD)
         user.save()
-        collection = User._get_collection()
-        collection.update_one({'email': 'legacy@example.com'}, {'$unset': {'email_verified': ''}})
-        response = self.client.post(API + 'login/', {'email': 'legacy@example.com', 'password': PASSWORD}, format='json')
+        response = self.client.post(API + 'login/unified/', {'email': 'old@example.com', 'password': PASSWORD}, format='json')
         self.assertEqual(response.status_code, 200)
-
-    def test_password_reset_proves_inbox_ownership(self):
-        self.register(email='reset@example.com', username='resetter')
-        User.objects(email='reset@example.com').update(set__password_reset_after=None)
-        request_user_password_reset('reset@example.com')
-        reset_user_password(raw_token=token_from_last_mail(), new_password='NewPass1!xx')
-        self.assertTrue(User.objects(email='reset@example.com').first().email_verified)
-        login = self.client.post(API + 'login/', {'email': 'reset@example.com', 'password': 'NewPass1!xx'}, format='json')
-        self.assertEqual(login.status_code, 200)
 
     def test_a_tutor_can_reset_their_own_password_through_the_same_public_link(self):
         from api.v1.tutors.services import login_tutor
@@ -151,7 +89,7 @@ class SocialLinkingTests(MongoTestCase):
             login_user(email='victim@gmail.com', password='AttackerPass1!')
 
     def test_old_tokens_of_a_squatted_account_stop_working(self):
-        from api.v1.accounts.services import register_user, token_pair_for
+        from api.v1.accounts.services import token_pair_for
         squat = register_user(username='squatter', email='victim@gmail.com', password='AttackerPass1!')
         User.objects(id=squat.id).update(set__email_verified=True)  # as if it had been confirmed
         User.objects(id=squat.id).update(unset__email_verified_at=1)
@@ -161,12 +99,12 @@ class SocialLinkingTests(MongoTestCase):
         client.credentials(HTTP_AUTHORIZATION='Bearer ' + stale)
         self.assertEqual(client.get(API + 'me/').status_code, 401)
 
-    def test_verified_owner_keeps_their_password_after_linking_google(self):
-        client = APIClient()
-        client.post(API + 'register/', {'username': 'owner', 'email': 'owner@gmail.com', 'password': PASSWORD}, format='json')
-        client.post(API + 'email/verify/', {'token': token_from_last_mail()}, format='json')
+    def test_an_owner_who_proved_the_email_keeps_their_password_after_linking_google(self):
+        register_user(username='owner', email='owner@gmail.com', password=PASSWORD)
+        request_user_password_reset('owner@gmail.com')
+        reset_user_password(raw_token=token_from_last_mail(), new_password='NewPass1!xx')
         social_login(provider='google', identity={'uid': 'g2', 'email': 'owner@gmail.com', 'name': 'O'})
-        self.assertEqual(login_user(email='owner@gmail.com', password=PASSWORD).email, 'owner@gmail.com')
+        self.assertEqual(login_user(email='owner@gmail.com', password='NewPass1!xx').email, 'owner@gmail.com')
 
 
 class ClerkExchangeTests(MongoTestCase):

@@ -6,6 +6,7 @@ from django.http import JsonResponse
 from django.shortcuts import redirect
 from mongoengine import ValidationError
 
+from core.validation import error_text
 from accounts.documents import Parent, Student
 from core.admin_audit import record_admin_activity
 from core.admin_subjects import subject_is_active
@@ -320,7 +321,7 @@ def tutor_request_create(request):
         record = LearningRequest(**values).save()
         cache.delete(ADMIN_HEADER_NOTIFICATION_CACHE_KEY)
     except (ValueError, ValidationError) as exc:
-        messages.error(request, str(exc) or 'Không thể tạo yêu cầu tìm gia sư.')
+        messages.error(request, error_text(exc, 'Không thể tạo yêu cầu tìm gia sư.'))
     else:
         record_admin_activity(request, 'create', record)
         messages.success(request, 'Đã tạo yêu cầu và ghép gia sư phù hợp.')
@@ -341,7 +342,7 @@ def tutor_request_edit(request, request_id):
         record.save()
         cache.delete(ADMIN_HEADER_NOTIFICATION_CACHE_KEY)
     except (ValueError, ValidationError) as exc:
-        messages.error(request, str(exc) or 'Không thể cập nhật yêu cầu tìm gia sư.')
+        messages.error(request, error_text(exc, 'Không thể cập nhật yêu cầu tìm gia sư.'))
     else:
         record_admin_activity(request, 'update', record)
         messages.success(request, 'Đã cập nhật ghép gia sư.')

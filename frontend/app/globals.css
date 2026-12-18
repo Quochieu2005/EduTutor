@@ -194,3 +194,29 @@ body {
   }
 }
 
+/* Users can type one very long "word"; break it instead of stretching the page. */
+@layer base {
+  p,
+  h1,
+  h2,
+  h3,
+  h4,
+  blockquote {
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Label / value rows: the label keeps its width, the value wraps. */
+.fact-list li {
+  gap: 0.75rem;
+}
+
+.fact-list li > span:first-child {
+  flex-shrink: 0;
+}
+
+.fact-list li > span:last-child {
+  min-width: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}

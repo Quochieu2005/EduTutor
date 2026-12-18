@@ -3,6 +3,7 @@
 from datetime import timedelta
 
 from django.utils import timezone
+from api.v1.validation import check_not_too_far
 from rest_framework import serializers
 
 
@@ -32,7 +33,7 @@ class LearningRequestCreateSerializer(serializers.Serializer):
     subjectId = serializers.IntegerField(min_value=1, required=False)
     subject = serializers.CharField(max_length=150, required=False)
     message = serializers.CharField(max_length=2000, required=False, allow_blank=True)
-    preferredDate = serializers.DateField()
+    preferredDate = serializers.DateField(validators=[check_not_too_far])
     preferredTime = serializers.TimeField(input_formats=['%H:%M'])
     endTime = serializers.TimeField(input_formats=['%H:%M'])
     mode = serializers.ChoiceField(choices=('online', 'offline'))
@@ -80,7 +81,7 @@ class LessonAttendanceSerializer(serializers.Serializer):
 
 
 class ScheduleProposalSerializer(serializers.Serializer):
-    preferredDate = serializers.DateField()
+    preferredDate = serializers.DateField(validators=[check_not_too_far])
     preferredTime = serializers.TimeField(input_formats=['%H:%M'])
     endTime = serializers.TimeField(input_formats=['%H:%M'])
     mode = serializers.ChoiceField(choices=('online', 'offline'))
@@ -91,7 +92,7 @@ class ScheduleProposalSerializer(serializers.Serializer):
     address = serializers.CharField(max_length=350, required=False, allow_blank=True)
     note = serializers.CharField(max_length=2000, required=False, allow_blank=True)
     weeklySlots = WeeklyScheduleSlotSerializer(many=True, required=False)
-    recurrenceEndDate = serializers.DateField(required=False)
+    recurrenceEndDate = serializers.DateField(required=False, validators=[check_not_too_far])
 
     def validate(self, attrs):
         if attrs['preferredDate'] < timezone.localdate():
@@ -113,7 +114,7 @@ class ScheduleProposalSerializer(serializers.Serializer):
             raise serializers.ValidationError({'weeklySlots': 'Không được chọn trùng một ngày và buổi học.'})
         if attrs.get('recurrenceEndDate') and attrs['recurrenceEndDate'] < attrs['preferredDate']:
             raise serializers.ValidationError({'recurrenceEndDate': 'Ngày kết thúc phải sau ngày bắt đầu.'})
-        if attrs.get('recurrenceEndDate') and attrs['recurrenceEndDate'] > attrs['preferredDate'] + timedelta(days=31):
+        if attrs.get('recurrenceEndDate') and (attrs['recurrenceEndDate'] - attrs['preferredDate']) > timedelta(days=31):
             raise serializers.ValidationError({'recurrenceEndDate': 'Lịch học chỉ được tạo tối đa một tháng từ ngày bắt đầu.'})
         return attrs
 

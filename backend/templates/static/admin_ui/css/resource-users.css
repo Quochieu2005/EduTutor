@@ -267,6 +267,7 @@
 
 .recruitment-documents a:hover,
 .recruitment-action-link:hover { text-decoration: underline; }
+button.schedule-cancel { border: 0; padding: 0; background: transparent; color: #dc2626; font: inherit; font-weight: 600; cursor: pointer; }
 
 .recruitment-actions {
   position: relative;

@@ -9,6 +9,7 @@ from django.shortcuts import redirect
 from django.utils import timezone
 from mongoengine import ValidationError
 
+from core.validation import error_text
 from accounts.documents import Parent, Student
 from core.admin_audit import record_admin_activity
 from core.documents import NotificationDelivery, SystemNotification
@@ -148,7 +149,7 @@ def notification_create(request):
         if requested_status == SystemNotification.STATUS_SENT:
             _dispatch_notification(notification)
     except (ValueError, ValidationError) as exc:
-        messages.error(request, str(exc) or 'Không thể tạo thông báo.')
+        messages.error(request, error_text(exc, 'Không thể tạo thông báo.'))
     else:
         record_admin_activity(request, 'create', notification)
         if notification.status == SystemNotification.STATUS_SENT:
@@ -179,7 +180,7 @@ def notification_edit(request, notification_id):
         if requested_status == SystemNotification.STATUS_SENT:
             _dispatch_notification(notification)
     except (ValueError, ValidationError) as exc:
-        messages.error(request, str(exc) or 'Không thể cập nhật thông báo.')
+        messages.error(request, error_text(exc, 'Không thể cập nhật thông báo.'))
     else:
         record_admin_activity(request, 'update', notification)
         if notification.status == SystemNotification.STATUS_SENT:

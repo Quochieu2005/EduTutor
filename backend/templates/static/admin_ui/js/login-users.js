@@ -33,15 +33,28 @@ document.addEventListener('DOMContentLoaded', () => {
     menu.className = 'users-row-actions';
     menu.hidden = true;
     menu.innerHTML = '<button type="button" class="is-delete">Xóa <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 11v6M14 11v6M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg></button>';
-    trigger.parentElement.style.position = 'relative';
+    // Fixed, so the scrolling table wrapper cannot clip the menu. It stays inside
+    // the row because delete-user.js finds the account with closest('tr').
+    menu.style.position = 'fixed';
+    menu.style.right = 'auto';
     trigger.parentElement.appendChild(menu);
     trigger.addEventListener('click', (event) => {
       event.stopPropagation();
       document.querySelectorAll('.users-row-actions').forEach((item) => { if (item !== menu) item.hidden = true; });
       menu.hidden = !menu.hidden;
+      if (menu.hidden) return;
+      const anchor = trigger.getBoundingClientRect();
+      const below = anchor.bottom + 6;
+      const fitsBelow = below + menu.offsetHeight <= window.innerHeight - 8;
+      menu.style.top = `${fitsBelow ? below : anchor.top - menu.offsetHeight - 6}px`;
+      menu.style.left = `${Math.max(8, anchor.right - menu.offsetWidth)}px`;
     });
   });
-  document.addEventListener('click', () => document.querySelectorAll('.users-row-actions').forEach((menu) => { menu.hidden = true; }));
+  const closeMenus = () => document.querySelectorAll('.users-row-actions').forEach((menu) => { menu.hidden = true; });
+  document.addEventListener('click', closeMenus);
+  window.addEventListener('resize', closeMenus);
+  // Capture phase: the table wrapper scrolls on its own and scroll does not bubble.
+  window.addEventListener('scroll', closeMenus, true);
 
   const selectedRows = () => rows.filter((row) => row.isConnected && row.querySelector('[data-login-user-select]')?.checked);
   const updateSelection = () => {

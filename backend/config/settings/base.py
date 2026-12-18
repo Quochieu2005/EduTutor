@@ -212,9 +212,6 @@ PASSWORD_RESET_RESEND_SECONDS = 60
 PASSWORD_RESET_EMAILS_PER_HOUR = 3
 # Tests (and debugging) can run background work inline.
 BACKGROUND_TASKS_SYNC = os.getenv('BACKGROUND_TASKS_SYNC', '') == '1'
-EMAIL_VERIFICATION_TOKEN_TTL_SECONDS = 24 * 3600
-EMAIL_VERIFICATION_RESEND_SECONDS = 60
-EMAIL_VERIFICATION_EMAILS_PER_HOUR = 5
 
 # Social login credentials are server-side only. Configure them in ``.env``
 # locally and as environment variables on Render; never commit their values.
@@ -266,7 +263,7 @@ REST_FRAMEWORK = {
         'anon': '60/minute',
         'user': '240/minute',
         'tutor_login': '10/minute',
-        'tutor_application': '3/day',
+        'tutor_application': '20/day',
         'tutor_request': '5/hour',
         # A gateway can retry a receipt, but sustained unauthenticated traffic
         # should still be bounded before reaching reconciliation code.

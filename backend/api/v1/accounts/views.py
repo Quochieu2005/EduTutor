@@ -16,14 +16,13 @@ from .serializers import (
     ForgotPasswordSerializer, LoginSerializer, MessageSerializer, RefreshSerializer,
     RegisterSerializer, ResetPasswordSerializer, SocialLoginResponseSerializer,
     SocialLoginSerializer, TokenPairSerializer, UnifiedLoginResponseSerializer,
-    UnifiedLoginSerializer, UserSerializer, ResendVerificationSerializer, VerifyEmailSerializer,
+    UnifiedLoginSerializer, UserSerializer,
 )
 from accounts.cloudinary_media import delete_asset, upload_user_avatar
 from accounts.documents import Parent, Student, User
 from accounts.email_registry import ACCOUNT_LABELS, email_owners
 from mongoengine.errors import NotUniqueError
 from .services import (
-    EmailNotVerifiedError, EmailVerificationError, request_email_verification, verify_email_token,
     PasswordResetTokenError, SocialTokenError, admin_token_pair, clerk_exchange, login_user, refresh_token_pair,
     register_user, request_user_password_reset, reset_user_password, social_login,
     token_pair_for, user_payload, verify_clerk_session_token, verify_facebook_access_token, verify_google_id_token,
@@ -32,7 +31,7 @@ from .services import (
 logger = logging.getLogger(__name__)
 
 
-from api.throttles import LoginEmailThrottle, RegisterEmailThrottle, VerificationEmailThrottle  # noqa: E402
+from api.throttles import LoginEmailThrottle, RegisterEmailThrottle  # noqa: E402
 from core.background import run_in_background  # noqa: E402
 from rest_framework.throttling import AnonRateThrottle  # noqa: E402
 
@@ -103,46 +102,6 @@ class ResetPasswordView(PublicAuthView):
         return Response({'message': 'Mật khẩu đã được cập nhật. Bạn có thể đăng nhập lại.'})
 
 
-class VerifyEmailView(PublicAuthView):
-    """Consume the emailed link and sign the verified owner in."""
-
-    throttle_classes = [ResetPasswordThrottle]
-
-    @extend_schema(tags=['Tài khoản'], request=VerifyEmailSerializer, responses={200: TokenPairSerializer})
-    def post(self, request):
-        serializer = VerifyEmailSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        try:
-            user = verify_email_token(serializer.validated_data['token'])
-        except EmailVerificationError as error:
-            return Response({'detail': str(error)}, status=status.HTTP_400_BAD_REQUEST)
-        payload = token_pair_for(user)
-        payload['actor_type'] = _account_type_for(user)
-        payload['account'] = payload.pop('user')
-        return Response(payload)
-
-
-def _resend_verification(email):
-    user = User.objects(email=email.strip().lower()).first()
-    if user is not None:
-        request_email_verification(user)
-
-
-class ResendVerificationView(PublicAuthView):
-    """Send a fresh link; the reply is identical for every email."""
-
-    throttle_classes = [ForgotPasswordThrottle, VerificationEmailThrottle]
-
-    @extend_schema(tags=['Tài khoản'], request=ResendVerificationSerializer, responses={200: MessageSerializer})
-    def post(self, request):
-        serializer = ResendVerificationSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        run_in_background(_resend_verification, serializer.validated_data['email'])
-        return Response({
-            'message': 'Nếu email này đang chờ xác minh, một liên kết mới đã được gửi (kiểm tra cả thư rác). Bạn có thể thử lại sau 60 giây.'
-        })
-
-
 class RegisterView(PublicAuthView):
     throttle_classes = [AnonRateThrottle, RegisterEmailThrottle]
 
@@ -154,23 +113,7 @@ class RegisterView(PublicAuthView):
             user = register_user(**serializer.validated_data)
         except SocialTokenError as error:
             return Response({'detail': str(error)}, status=status.HTTP_400_BAD_REQUEST)
-        # No session until the owner proves the email. A mail failure must not
-        # lose the account; the person can request another link.
-        email_sent = False
-        try:
-            email_sent = request_email_verification(user)
-        except Exception:
-            logger.exception('Could not send the email verification link: user_id=%s', user.id)
-        return Response({
-            'verification_required': True,
-            'email': user.email,
-            'email_sent': email_sent,
-            'message': (
-                'Đã gửi email xác minh. Vui lòng mở liên kết trong email để kích hoạt tài khoản.'
-                if email_sent else
-                'Tài khoản đã được tạo nhưng chưa gửi được email xác minh. Hãy bấm "Gửi lại email xác minh".'
-            ),
-        }, status=status.HTTP_201_CREATED)
+        return Response(token_pair_for(user), status=status.HTTP_201_CREATED)
 
 
 class LoginView(PublicAuthView):
@@ -181,8 +124,6 @@ class LoginView(PublicAuthView):
         serializer.is_valid(raise_exception=True)
         try:
             user = login_user(**serializer.validated_data)
-        except EmailNotVerifiedError as error:
-            return Response({'detail': str(error), 'code': 'email_not_verified'}, status=status.HTTP_403_FORBIDDEN)
         except SocialTokenError as error:
             return Response({'detail': str(error)}, status=status.HTTP_401_UNAUTHORIZED)
         return Response(token_pair_for(user))
@@ -295,10 +236,6 @@ class UnifiedLoginView(PublicAuthView):
             )
             if user_owner is not None and (not isinstance(user, User) or not user.check_password(values['password'])):
                 raise SocialTokenError('Email hoặc mật khẩu không chính xác.')
-            if user_owner is not None and user.email_verified is False:
-                raise EmailNotVerifiedError(
-                    'Email chưa được xác minh. Hãy mở liên kết trong email đăng ký, hoặc gửi lại email xác minh.'
-                )
             resolved_type = _account_type_for(user)
             if account_type in {'student', 'parent'} and resolved_type != account_type:
                 return Response({
@@ -309,8 +246,6 @@ class UnifiedLoginView(PublicAuthView):
             payload['actor_type'] = resolved_type
             payload['account'] = payload.pop('user')
             return Response(payload, headers={'Cache-Control': 'no-store'})
-        except EmailNotVerifiedError as error:
-            return Response({'detail': str(error), 'code': 'email_not_verified'}, status=status.HTTP_403_FORBIDDEN)
         except (SocialTokenError, TutorAuthError) as error:
             return Response({'detail': str(error)}, status=status.HTTP_401_UNAUTHORIZED)
 

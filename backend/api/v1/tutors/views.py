@@ -19,6 +19,8 @@ from rest_framework.throttling import SimpleRateThrottle
 from rest_framework.views import APIView
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 
+from core.validation import error_text
+from lessons.booking import LessonWorkflowError, booking_lock
 from core.pagination import StandardResultsSetPagination
 from accounts.cloudinary_media import delete_asset, upload_tutor_application_document, upload_tutor_avatar
 from accounts.documents import Parent, Student, User
@@ -318,7 +320,10 @@ class PublicRecruitmentView(APIView):
     permission_classes = [AllowAny]
 
 
-from api.throttles import TutorApplicationEmailThrottle, TutorLoginEmailThrottle  # noqa: E402
+from api.throttles import (  # noqa: E402
+    IntakeBurstThrottle, RefundRejectedMixin, TutorApplicationEmailThrottle, TutorLoginEmailThrottle,
+    UserKeyedThrottle,
+)
 
 
 class TutorLoginThrottle(SimpleRateThrottle):
@@ -427,7 +432,7 @@ class TutorChangePasswordView(APIView):
                 new_password=serializer.validated_data['new_password'],
             )
         except TutorAuthError as error:
-            return Response({'detail': str(error)}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({'detail': error_text(error)}, status=status.HTTP_400_BAD_REQUEST)
         return Response({
             'message': 'Đổi mật khẩu thành công. Vui lòng đăng nhập lại.',
             'must_change_password': False,
@@ -535,20 +540,18 @@ def _unique_request_slug(title):
     return candidate
 
 
-class TutorRequestThrottle(SimpleRateThrottle):
+class TutorRequestThrottle(UserKeyedThrottle):
+    accepted_only = True
     scope = 'tutor_request'
 
-    def get_cache_key(self, request, view):
-        return self.cache_format % {'scope': self.scope, 'ident': self.get_ident(request)}
 
-
-class TutorRequestCreateView(APIView):
+class TutorRequestCreateView(RefundRejectedMixin, APIView):
     """Create a parent/student request on the separate Nhận lớp board."""
 
     authentication_classes = [MongoJWTAuthentication]
     permission_classes = [IsAuthenticated]
     parser_classes = [JSONParser]
-    throttle_classes = [TutorRequestThrottle]
+    throttle_classes = [IntakeBurstThrottle, TutorRequestThrottle]
 
     @extend_schema(
         tags=['Nhận lớp'], request=TutorRequestCreateSerializer,
@@ -574,20 +577,30 @@ class TutorRequestCreateView(APIView):
         if teaching_mode != 'online' and (province is None or ward is None):
             return Response({'detail': 'Tỉnh/thành và xã/phường không hợp lệ.'}, status=400)
 
+        title, description = values['title'].strip(), values['description'].strip()
         try:
-            job = JobPosting(
-                slug=_unique_request_slug(values['title']),
-                posted_by_type=requester[0], posted_by_id=requester[1],
-                title=values['title'].strip(), description=values['description'].strip(),
-                subject=subject, province=province, ward=ward,
-                grade=values.get('grade', '').strip() or None,
-                budget_min=values.get('budget_min'), budget_max=values.get('budget_max'),
-                schedule_expect=values.get('schedule_expect', '').strip() or None,
-                teaching_mode=teaching_mode,
-                status='open',
-            ).save()
+            # Two submits of the same form arriving together must give one post.
+            with booking_lock(f'post:{requester[0]}:{requester[1]}'):
+                if JobPosting.objects(
+                    posted_by_type=requester[0], posted_by_id=requester[1], subject=subject,
+                    title=title, description=description, status='open',
+                ).first() is not None:
+                    return Response({'detail': 'Bạn đã đăng nhu cầu này rồi.'}, status=409)
+                job = JobPosting(
+                    slug=_unique_request_slug(title),
+                    posted_by_type=requester[0], posted_by_id=requester[1],
+                    title=title, description=description,
+                    subject=subject, province=province, ward=ward,
+                    grade=values.get('grade', '').strip() or None,
+                    budget_min=values.get('budget_min'), budget_max=values.get('budget_max'),
+                    schedule_expect=values.get('schedule_expect', '').strip() or None,
+                    teaching_mode=teaching_mode,
+                    status='open',
+                ).save()
+        except LessonWorkflowError as error:
+            return Response({'detail': str(error)}, status=409)
         except (ValidationError, NotUniqueError) as error:
-            return Response({'detail': str(error)}, status=400)
+            return Response({'detail': error_text(error)}, status=400)
         requester_label = 'Học viên' if requester[0] == 'student' else 'Phụ huynh'
         AdminNotification(
             title='Có yêu cầu đăng lớp mới',
@@ -604,14 +617,16 @@ class TutorRequestCreateView(APIView):
 
 class TutorApplicationThrottle(SimpleRateThrottle):
     scope = 'tutor_application'
-    rate = '3/day'
+    accepted_only = True
+    # Per IP (shared wifi); one address is still limited to 3 a day.
+    rate = '20/day'
 
     def get_cache_key(self, request, view):
         return self.cache_format % {'scope': self.scope, 'ident': self.get_ident(request)}
 
 
-class TutorApplicationCreateView(PublicRecruitmentView):
-    throttle_classes = [TutorApplicationThrottle, TutorApplicationEmailThrottle]
+class TutorApplicationCreateView(RefundRejectedMixin, PublicRecruitmentView):
+    throttle_classes = [IntakeBurstThrottle, TutorApplicationThrottle, TutorApplicationEmailThrottle]
 
     @extend_schema(
         tags=['Tuyển dụng gia sư'],
@@ -669,7 +684,7 @@ class TutorApplicationCreateView(PublicRecruitmentView):
                 values['job_posting'] = job
             application = TutorApplication(**values, status='pending').save()
         except (ValueError, ValidationError) as error:
-            return Response({'detail': str(error)}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({'detail': error_text(error)}, status=status.HTTP_400_BAD_REQUEST)
         return Response({
             'id': int(application.id),
             'status': application.status,

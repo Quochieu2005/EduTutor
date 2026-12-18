@@ -23,30 +23,6 @@ def run(command, *args):
     return out.getvalue()
 
 
-class PurgeUnverifiedUsersTests(MongoTestCase):
-    def make_user(self, name, *, verified, created_days_ago, drop_field=False):
-        user = User(username=name, email=f'{name}@example.com', email_verified=verified,
-                    created_at=datetime.now(timezone.utc) - timedelta(days=created_days_ago))
-        user.set_password('Passw0rd!x')
-        user.save()
-        if verified:
-            User.objects(id=user.id).update(set__email_verified_at=datetime.now(timezone.utc))
-        if drop_field:
-            User._get_collection().update_one({'username': name}, {'$unset': {'email_verified': ''}})
-        return user
-
-    def test_only_old_never_verified_accounts_are_removed(self):
-        self.make_user('stale', verified=False, created_days_ago=30)
-        self.make_user('fresh', verified=False, created_days_ago=1)
-        self.make_user('verified', verified=True, created_days_ago=30)
-        self.make_user('legacy', verified=False, created_days_ago=30, drop_field=True)
-
-        self.assertIn('Dry run', run('purge_unverified_users'))
-        self.assertEqual(User.objects.count(), 4)
-        run('purge_unverified_users', '--apply')
-        self.assertEqual(sorted(user.username for user in User.objects), ['fresh', 'legacy', 'verified'])
-
-
 class GrantAdminPermissionsTests(MongoTestCase):
     def test_dry_run_changes_nothing_and_apply_sets_the_catalogue(self):
         staff = self.make_admin('staff@example.com', permissions=[])

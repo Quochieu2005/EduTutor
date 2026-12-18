@@ -45,6 +45,39 @@ class UserKeyedThrottle(_UnsafeMethodThrottle):
         return self.cache_format % {'scope': self.scope, 'ident': f'{actor}:{ident}'}
 
 
+class IntakeBurstThrottle(_UnsafeMethodThrottle):
+    """Every attempt counts, per IP: stops hammering of the public forms."""
+
+    scope = 'intake_burst'
+    rate = '20/minute'
+
+    def get_cache_key(self, request, view):
+        return self.cache_format % {'scope': self.scope, 'ident': self.get_ident(request)}
+
+
+class RefundRejectedMixin:
+    """View mixin: quotas marked ``accepted_only`` ignore rejected submissions.
+
+    Without it, three typos used up a whole day's allowance.
+    """
+
+    def get_throttles(self):
+        self._active_throttles = super().get_throttles()
+        return self._active_throttles
+
+    def finalize_response(self, request, response, *args, **kwargs):
+        if response.status_code >= 400 and response.status_code != 429:
+            for throttle in getattr(self, '_active_throttles', ()):
+                key = getattr(throttle, 'key', None)
+                if not key or not getattr(throttle, 'accepted_only', False):
+                    continue
+                history = throttle.cache.get(key, [])
+                if throttle.now in history:
+                    history.remove(throttle.now)
+                    throttle.cache.set(key, history, throttle.duration)
+        return super().finalize_response(request, response, *args, **kwargs)
+
+
 class LoginEmailThrottle(EmailKeyedThrottle):
     scope = 'login_email'
     rate = '10/minute'
@@ -56,11 +89,13 @@ class TutorLoginEmailThrottle(EmailKeyedThrottle):
 
 
 class ContactEmailThrottle(EmailKeyedThrottle):
+    accepted_only = True
     scope = 'contact_email'
     rate = '5/hour'
 
 
 class TutorApplicationEmailThrottle(EmailKeyedThrottle):
+    accepted_only = True
     scope = 'tutor_application_email'
     rate = '3/day'
 
@@ -68,11 +103,6 @@ class TutorApplicationEmailThrottle(EmailKeyedThrottle):
 class RegisterEmailThrottle(EmailKeyedThrottle):
     scope = 'register_email'
     rate = '3/hour'
-
-
-class VerificationEmailThrottle(EmailKeyedThrottle):
-    scope = 'verification_email'
-    rate = '5/hour'
 
 
 class TutorQuestionThrottle(UserKeyedThrottle):

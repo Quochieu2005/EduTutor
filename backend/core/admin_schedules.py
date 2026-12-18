@@ -1,5 +1,6 @@
-"""Read-only admin overview for schedules agreed by students and tutors."""
+"""Admin overview of schedules agreed by students and tutors."""
 
+import logging
 from datetime import date, datetime, timedelta
 from urllib.parse import urlparse
 from uuid import uuid4
@@ -11,14 +12,16 @@ from django.shortcuts import redirect
 from mongoengine import ValidationError
 from mongoengine.queryset.visitor import Q
 
+from core.validation import error_text, latest_booking_date
 from accounts.documents import Student
 from core.admin_audit import record_admin_activity
 from core.admin_subjects import subject_is_active
-from core.documents import PaymentItem
+from core.documents import NotificationDelivery, PaymentItem, SystemNotification
 from lessons.documents import Lesson
 from tutors.documents import Province, Subject, Tutor, TutorSubject, Ward
 
 
+logger = logging.getLogger(__name__)
 VIETNAM_TIME_ZONE = ZoneInfo('Asia/Ho_Chi_Minh')
 LESSON_STATUS_LABELS = {
     'scheduled': 'Đã lên lịch',
@@ -175,9 +178,15 @@ def _offline_location(request):
 
 def _required_date(raw_value):
     try:
-        return date.fromisoformat(raw_value)
+        value = date.fromisoformat(raw_value)
     except (TypeError, ValueError) as exc:
         raise ValueError('Ngày học không hợp lệ.') from exc
+    return value
+
+
+def _assert_not_too_far(session_date):
+    if session_date > latest_booking_date():
+        raise ValueError('Ngày học quá xa. Vui lòng chọn ngày trong vòng 2 năm tới.')
 
 
 def _recurrence_dates(request):
@@ -200,6 +209,8 @@ def _recurrence_dates(request):
     # one day at a time before the 120-session limit is ever looked at.
     if (end_date - session_date).days > 366:
         raise ValueError('Lịch lặp chỉ được kéo dài tối đa một năm.')
+    # Before the day-by-day walk below, which overflows near the year 9999.
+    _assert_not_too_far(session_date)
     dates = []
     current_date = session_date
     while current_date <= end_date:
@@ -285,6 +296,7 @@ def _lesson_values(request, lesson=None, session_date=None, mode_override=None):
         raise ValueError('Gia sư chưa được phân công dạy môn học này.')
 
     session_date = session_date or _required_date(request.POST.get('session_date', '').strip())
+    _assert_not_too_far(session_date)
     start_time = _required_time(request.POST.get('start_time', '').strip(), 'Giờ bắt đầu')
     end_time = _required_time(request.POST.get('end_time', '').strip(), 'Giờ kết thúc')
     if start_time >= end_time:
@@ -371,7 +383,7 @@ def schedule_create(request):
             lesson_values.append(values)
         lessons = [Lesson(**values).save() for values in lesson_values]
     except (ValueError, ValidationError) as exc:
-        messages.error(request, str(exc) or 'Không thể tạo buổi học.')
+        messages.error(request, error_text(exc, 'Không thể tạo buổi học.'))
     else:
         for lesson in lessons:
             record_admin_activity(request, 'create', lesson)
@@ -424,7 +436,7 @@ def schedule_edit(request, lesson_id):
         for target, _ in updates:
             target.save()
     except (ValueError, ValidationError) as exc:
-        messages.error(request, str(exc) or 'Không thể cập nhật buổi học.')
+        messages.error(request, error_text(exc, 'Không thể cập nhật buổi học.'))
     else:
         for target, _ in updates:
             record_admin_activity(request, 'update', target)
@@ -432,6 +444,50 @@ def schedule_edit(request, lesson_id):
             messages.success(request, 'Đã cập nhật lịch học thành công.')
         else:
             messages.success(request, f'Đã cập nhật {len(updates)} buổi trong lịch lặp.')
+    return redirect('management-page', module='schedules')
+
+
+def _notify_cancellation(lesson):
+    try:
+        message = (
+            f'Buổi {lesson.subject.name} ngày {lesson.session_date:%d/%m/%Y}, '
+            f'{lesson.start_time}–{lesson.end_time} đã được quản trị viên hủy.'
+        )
+        for audience, recipient_type, recipient in (
+            (SystemNotification.AUDIENCE_STUDENTS, 'student', lesson.student),
+            (SystemNotification.AUDIENCE_TUTORS, 'tutor', lesson.tutor),
+        ):
+            notification = SystemNotification(
+                title='Buổi học đã bị hủy', message=message, audience=audience,
+                status=SystemNotification.STATUS_SENT, sent_at=datetime.now(VIETNAM_TIME_ZONE),
+                recipient_count=1,
+            ).save()
+            NotificationDelivery(
+                notification=notification, recipient_type=recipient_type, recipient_id=int(recipient.id),
+            ).save()
+    except Exception:
+        # The cancellation is already saved; a missing old reference must not undo it.
+        logger.warning('Could not announce the cancellation of lesson %s', lesson.id, exc_info=True)
+
+
+def schedule_cancel(request, lesson_id):
+    """The one outcome an admin decides: a lesson that will not take place."""
+    if request.method != 'POST':
+        return redirect('management-page', module='schedules')
+    lesson = Lesson.objects(id=lesson_id).first()
+    if lesson is None:
+        messages.error(request, 'Không tìm thấy buổi học.')
+    elif PaymentItem.objects(lesson=lesson).first() is not None:
+        messages.error(request, 'Buổi học đã nằm trong hóa đơn nên không thể hủy.')
+    # One atomic step, so a tutor taking attendance at the same moment is not overwritten.
+    elif not Lesson.objects(id=lesson_id, status='scheduled').update_one(
+        set__status='cancelled', set__updated_at=datetime.now(VIETNAM_TIME_ZONE),
+    ):
+        messages.error(request, 'Chỉ có thể hủy buổi học đang ở trạng thái Đã lên lịch.')
+    else:
+        _notify_cancellation(lesson)
+        record_admin_activity(request, 'update', lesson)
+        messages.success(request, 'Đã hủy buổi học và báo cho học viên, gia sư.')
     return redirect('management-page', module='schedules')
 
 

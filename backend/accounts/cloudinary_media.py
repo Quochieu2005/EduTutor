@@ -219,6 +219,25 @@ def _unsigned(url):
     return re.sub(r'/s--[^/]+--/', '/', url)
 
 
+# The first bytes of each accepted format. The declared type comes from the
+# file name, so a renamed program would otherwise pass as a CV.
+_FILE_SIGNATURES = {
+    'application/pdf': b'%PDF-',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document': b'PK\x03\x04',
+    'image/jpeg': b'\xff\xd8\xff',
+    'image/png': b'\x89PNG\r\n\x1a\n',
+    'image/webp': b'RIFF',
+}
+
+
+def _content_matches_type(upload):
+    head = upload.read(12)
+    upload.seek(0)
+    if not head.startswith(_FILE_SIGNATURES[upload.content_type]):
+        return False
+    return upload.content_type != 'image/webp' or head[8:12] == b'WEBP'
+
+
 def upload_tutor_application_document(upload, applicant_slug, document_type):
     """Upload a validated recruitment document, readable only through a signed link."""
     if not settings.CLOUDINARY_ENABLED:
@@ -232,6 +251,8 @@ def upload_tutor_application_document(upload, applicant_slug, document_type):
         raise ValueError('Tài liệu phải là PDF, DOCX, JPG, PNG hoặc WEBP.')
     if upload.size > 5 * 1024 * 1024:
         raise ValueError('Mỗi tài liệu không được vượt quá 5 MB.')
+    if not _content_matches_type(upload):
+        raise ValueError('Nội dung tệp không đúng định dạng PDF, DOCX, JPG, PNG hoặc WEBP.')
 
     import cloudinary
     import cloudinary.uploader

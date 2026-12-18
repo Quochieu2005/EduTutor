@@ -47,7 +47,11 @@ class UserNotificationInboxView(RecipientNotificationView):
     permission_classes = [permissions.IsAuthenticated]
 
     def _deliveries(self, request):
-        identities = user_recipient_identities(request.user.user)
+        try:
+            identities = user_recipient_identities(request.user.user)
+        except NotificationInboxError:
+            # A new account without a learner profile simply has an empty inbox.
+            return NotificationDelivery.objects.none()
         query = Q()
         for recipient_type, recipient_id in identities:
             query |= Q(recipient_type=recipient_type, recipient_id=recipient_id)

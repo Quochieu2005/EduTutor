@@ -344,7 +344,7 @@ export function TutorProfileModal({
                   <span>Thông tin cá nhân</span>
                 </h3>
 
-                <ul className="space-y-2 text-xs text-slate-700">
+                <ul className="fact-list space-y-2 text-xs text-slate-700">
                   <li className="flex justify-between py-1 border-b border-slate-50">
                     <span className="text-slate-400">Năm sinh:</span>
                     <span className="font-semibold text-slate-900">{birthYear}</span>
@@ -373,7 +373,7 @@ export function TutorProfileModal({
                   <span>Học vấn & Bằng cấp</span>
                 </h3>
 
-                <ul className="space-y-2 text-xs text-slate-700">
+                <ul className="fact-list space-y-2 text-xs text-slate-700">
                   <li className="flex justify-between py-1 border-b border-slate-50">
                     <span className="text-slate-400">Cấp bậc:</span>
                     <span className="font-semibold text-blue-700">{degree}</span>

@@ -6,12 +6,14 @@ from django.contrib import messages
 from django.http import JsonResponse
 from django.shortcuts import redirect
 from django.urls import reverse
-from mongoengine import ValidationError
+from mongoengine import NotUniqueError, ValidationError
 
-from accounts.documents import Admin, Student
+from core.validation import error_text, is_valid_phone
+from accounts.documents import Admin, Parent, Student, User, UserPasswordResetToken
 from accounts.email_registry import assert_email_available
 from core.admin_audit import record_admin_activity
-from core.account_lifecycle import delete_student_cascade
+from core.account_lifecycle import delete_student_cascade, has_money_history
+from tutors.documents import Tutor
 
 
 STATUS_LABELS = {
@@ -98,6 +100,15 @@ def _student_redirect(request, message, *, error=False):
     return redirect('students')
 
 
+def _website_login_of(student):
+    """The login that reaches this profile by e-mail, unless someone else needs it too."""
+    email = (student.email or '').strip().lower()
+    if not email or Parent.objects(email=email).first() or Tutor.objects(email=email).first() \
+            or Admin.objects(email=email).first():
+        return None
+    return User.objects(email=email).first()
+
+
 def student_edit(request, slug):
     if request.method != 'POST':
         return _student_redirect(request, 'Yêu cầu không hợp lệ.', error=True)
@@ -113,6 +124,9 @@ def student_edit(request, slug):
         return _student_redirect(request, 'Họ và tên không được để trống.', error=True)
     if status not in ('active', 'inactive'):
         return _student_redirect(request, 'Trạng thái học viên không hợp lệ.', error=True)
+    # Unchanged old numbers must not block editing the rest of the profile.
+    if phone and phone != (student.phone or '') and not is_valid_phone(phone):
+        return _student_redirect(request, 'Số điện thoại không hợp lệ.', error=True)
     duplicate = Student.objects(email=email, slug__ne=slug).first() if email else None
     if duplicate is not None:
         return _student_redirect(request, 'Email này đã thuộc về một học viên khác.', error=True)
@@ -121,16 +135,29 @@ def student_edit(request, slug):
         try:
             assert_email_available(email)
         except ValueError as exc:
-            return _student_redirect(request, str(exc), error=True)
+            return _student_redirect(request, error_text(exc), error=True)
 
+    email_changed = email != ((student.email or '').strip().lower() or None)
+    login = _website_login_of(student) if email_changed else None
+    if login is not None and not email:
+        return _student_redirect(
+            request, 'Không thể xóa email của học viên đang có tài khoản đăng nhập.', error=True,
+        )
     student.name = name
     student.email = email
     student.phone = phone
     student.status = status
     try:
+        student.validate()
+        # The login and the profile are matched by e-mail: move both, or the
+        # learner loses sight of every lesson and request.
+        if login is not None:
+            login.email = email
+            login.save()
+            UserPasswordResetToken.objects(user=login).delete()
         student.save()
-    except ValidationError:
-        return _student_redirect(request, 'Thông tin học viên không hợp lệ.', error=True)
+    except (ValidationError, NotUniqueError):
+        return _student_redirect(request, 'Thông tin học viên không hợp lệ hoặc email đã được dùng.', error=True)
     record_admin_activity(request, 'update', student)
     return _student_redirect(request, 'Đã cập nhật thông tin học viên.')
 
@@ -143,6 +170,12 @@ def student_delete(request, slug):
     student = _student_or_error(slug)
     if student is None:
         return JsonResponse({'ok': False, 'message': 'Không tìm thấy học viên.'}, status=404)
+
+    if has_money_history(student=student):
+        return JsonResponse({'ok': False, 'message': (
+            'Học viên này đã có thanh toán nên không thể xóa (sẽ mất lịch sử tiền). '
+            'Hãy chuyển sang Inactive.'
+        )}, status=409)
 
     summary = delete_student_cascade(student)
     record_admin_activity(request, 'delete', student)

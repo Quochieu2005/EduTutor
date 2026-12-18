@@ -7,6 +7,7 @@ from django.contrib import messages
 from django.shortcuts import redirect
 from mongoengine import ValidationError
 
+from core.validation import error_text
 from core.admin_audit import record_admin_activity
 from core.admin_query_stats import reference_counts
 from core.documents import Invoice, Payment, PaymentItem, Transaction
@@ -160,7 +161,7 @@ def payment_generate(request):
             ).save()
             created.append(payment)
     except (ValueError, ValidationError) as exc:
-        messages.error(request, str(exc) or 'Không thể lập hóa đơn học phí.')
+        messages.error(request, error_text(exc, 'Không thể lập hóa đơn học phí.'))
     else:
         if not created:
             messages.warning(request, 'Các buổi học này vừa được lập hóa đơn bởi một thao tác khác. Vui lòng tải lại trang.')

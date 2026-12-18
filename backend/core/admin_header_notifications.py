@@ -9,6 +9,7 @@ from django.urls import reverse
 from django.utils import timezone as django_timezone
 from pymongo.errors import PyMongoError
 
+from accounts.admin_access import can_view, is_unrestricted, section_of
 from accounts.documents import Admin
 from core.documents import AdminNotification, Contact
 from lessons.documents import LearningRequest, Message
@@ -145,10 +146,11 @@ def admin_header_notifications(request, *, load_if_missing=False):
                 'admin_unread_notification_count': 0,
                 'admin_unread_notification_label': '0',
             }
+        items = [item for item in items if can_view(admin, section_of(item['url']))]
         for item in items:
             item['relative_time'] = _relative_time(item['created_at'], now)
             item['is_unread'] = read_at is None or (_as_utc(item['created_at']) or now) > read_at
-        unread_count = _unread_notification_count(read_at)
+        unread_count = _unread_notification_count(read_at, admin)
         return {
             'admin_notifications': items,
             'admin_unread_notification_count': unread_count,
@@ -158,16 +160,21 @@ def admin_header_notifications(request, *, load_if_missing=False):
         return {'admin_notifications': [], 'admin_unread_notification_count': 0}
 
 
-def _unread_notification_count(read_at):
+def _unread_notification_count(read_at, admin):
     """Count every new actionable record, not only the menu preview rows."""
     created_filter = {'created_at__gt': read_at} if read_at is not None else {}
-    return sum((
-        TutorApplication.objects(status='pending', **created_filter).count(),
-        LearningRequest.objects(status='pending', **created_filter).count(),
-        Contact.objects(status='new', **created_filter).count(),
-        Message.objects(is_read=False, **created_filter).count(),
-        AdminNotification.objects(**created_filter).count(),
-    ))
+    total = sum(
+        query.count() for section, query in (
+            ('tutor-approvals', TutorApplication.objects(status='pending', **created_filter)),
+            ('tutor-requests', LearningRequest.objects(status='pending', **created_filter)),
+            ('contacts', Contact.objects(status='new', **created_filter)),
+            ('chats', Message.objects(is_read=False, **created_filter)),
+        ) if can_view(admin, section)
+    )
+    notices = AdminNotification.objects(**created_filter)
+    if is_unrestricted(admin):
+        return total + notices.count()
+    return total + sum(can_view(admin, section_of(url)) for url in notices.scalar('url'))
 
 
 def admin_notifications_live(request):

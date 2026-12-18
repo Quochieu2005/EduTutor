@@ -4,13 +4,11 @@ from .views import (
     AccountProfileView, ChangePasswordView, FacebookLoginView, ForgotPasswordView, GoogleLoginView, LoginView, MeView,
     ClerkExchangeView,
     LogoutView, RefreshView, RegisterView, ResetPasswordView,
-    UnifiedLoginView, ResendVerificationView, VerifyEmailView,
+    UnifiedLoginView,
 )
 
 urlpatterns = [
     path('register/', RegisterView.as_view(), name='api-register'),
-    path('email/verify/', VerifyEmailView.as_view(), name='api-email-verify'),
-    path('email/resend/', ResendVerificationView.as_view(), name='api-email-resend'),
     path('login/', LoginView.as_view(), name='api-login'),
     path('login/unified/', UnifiedLoginView.as_view(), name='api-unified-login'),
     path('clerk/exchange/', ClerkExchangeView.as_view(), name='api-clerk-exchange'),
