@@ -258,6 +258,27 @@ class ReviewWorkflowTests(MongoTestCase):
         self.assertEqual(Payment.objects(id=payment.id).first().status, 'pending')
 
 
+class ModerationScreenTests(MongoTestCase):
+    def test_the_moderation_dialog_is_actually_sent_to_the_server(self):
+        boss = self.make_admin('boss@example.com', role=Admin.ROLE_SUPER_ADMIN)
+        response = logged_in(boss).get('/admin/management/reviews-complaints/')
+        # Without this flag the page script only rewrites the table cell and
+        # nothing is saved or e-mailed.
+        self.assertContains(response, 'data-server-submit="true"')
+
+    def test_the_status_choices_of_the_admin_form_are_the_ones_the_server_accepts(self):
+        boss = self.make_admin('boss@example.com', role=Admin.ROLE_SUPER_ADMIN)
+        page = logged_in(boss).get('/admin/management/administrators/').content.decode()
+        select = re.search(r'<select name="status"[^>]*>(.*?)</select>', page, re.S).group(1)
+        self.assertEqual(re.findall(r'value="([^"]*)"', select), list(Admin.STATUS_CHOICES))
+
+    def test_the_roles_page_offers_no_controls_that_cannot_save(self):
+        boss = self.make_admin('boss@example.com', role=Admin.ROLE_SUPER_ADMIN)
+        response = logged_in(boss).get('/admin/management/roles-permissions/')
+        self.assertNotContains(response, 'type="button" data-resource-add')
+        self.assertNotContains(response, 'users-row-menu')
+
+
 class DispatchAndSchedulingTests(MongoTestCase):
     def test_dispatching_a_notification_twice_delivers_once(self):
         from core.admin_notifications import _dispatch_notification

@@ -771,9 +771,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const filterFeedbackStatusOptions = (row) => {
     if (resourceKey !== "reviews-complaints" || !feedbackStatus) return;
-    const allowed = row?.dataset.role === "review"
-      ? new Set(["visible", "hidden"])
-      : new Set(["new", "processing", "resolved", "rejected"]);
+    const allowed = new Set(
+      {
+        review: ["visible", "hidden"],
+        question: ["pending", "visible", "hidden"],
+      }[row?.dataset.role] || ["new", "processing", "resolved", "rejected"],
+    );
     [...feedbackStatus.options].forEach((option) => {
       option.hidden = !allowed.has(option.value);
       option.disabled = !allowed.has(option.value);
@@ -1150,7 +1153,7 @@ document.addEventListener("DOMContentLoaded", () => {
       form.elements.role.value = row?.dataset.role || "admin";
       form.elements.permissions.value = row?.dataset.permissions || "";
       form.elements.managed_by.value = row?.dataset.managedBy || "";
-      form.elements.status.value = row?.dataset.statusCode || "1";
+      form.elements.status.value = row?.dataset.statusCode || "active";
       form.elements.password.required = !row;
       form.elements.password_confirmation.required = !row;
       form.dataset.editing = row ? "true" : "false";

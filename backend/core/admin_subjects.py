@@ -6,6 +6,7 @@ from django.shortcuts import redirect
 from django.utils.text import slugify
 from mongoengine import NotUniqueError, ValidationError
 
+from core.validation import error_text
 from core.admin_audit import record_admin_activity
 from core.admin_query_stats import reference_counts
 from core.documents import Contact
@@ -90,7 +91,7 @@ def subject_create(request):
             raise ValueError('Môn học này đã tồn tại.')
         subject = Subject(slug=_subject_slug(values['name']), **values).save()
     except (ValueError, ValidationError, NotUniqueError) as exc:
-        messages.error(request, str(exc) or 'Không thể tạo môn học.')
+        messages.error(request, error_text(exc, 'Không thể tạo môn học.'))
     else:
         record_admin_activity(request, 'create', subject)
         messages.success(request, 'Đã thêm môn học thành công.')
@@ -113,7 +114,7 @@ def subject_edit(request, slug):
             setattr(subject, field, value)
         subject.save()
     except (ValueError, ValidationError, NotUniqueError) as exc:
-        messages.error(request, str(exc) or 'Không thể cập nhật môn học.')
+        messages.error(request, error_text(exc, 'Không thể cập nhật môn học.'))
     else:
         record_admin_activity(request, 'update', subject)
         messages.success(request, 'Đã cập nhật môn học thành công.')

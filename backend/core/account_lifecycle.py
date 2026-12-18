@@ -21,6 +21,11 @@ from tutors.documents import (
 )
 
 
+def has_money_history(**owner):
+    """True once money moved; deleting the account would erase the record of it."""
+    return Payment.objects(status__in=('paid', 'refunded'), **owner).first() is not None
+
+
 def revoke_auth_tokens(user_type, user_id):
     """Remove legacy persisted tokens and invalidate any JWT by model version."""
     try:

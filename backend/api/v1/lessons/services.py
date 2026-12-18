@@ -10,6 +10,7 @@ from mongoengine.queryset.visitor import Q
 
 from accounts.documents import Parent, Student, User
 from api.v1.accounts.services import SocialTokenError, ensure_student_profile
+from lessons.booking import LessonWorkflowError, booking_lock
 from lessons.documents import LearningRequest, Lesson
 from tutors.documents import Province, Subject, Tutor, TutorAvailability, TutorSubject, TutorTeachingArea, Ward
 from core.documents import AdminNotification, NotificationDelivery, SystemNotification
@@ -20,10 +21,6 @@ CONTACT_PHONE_PATTERN = re.compile(
     r'Người liên hệ:\s*.*?\s+-\s*(\+?[0-9][0-9 () .-]{6,19})(?:\s*\||$)',
     re.IGNORECASE,
 )
-
-
-class LessonWorkflowError(ValueError):
-    pass
 
 
 def _invalidate_admin_request_notifications():
@@ -100,6 +97,10 @@ def _contact_phone_for_request(record):
     return phone
 
 
+class NoLearningProfile(LessonWorkflowError):
+    pass
+
+
 def actor_for_user(user):
     """Resolve the website JWT account to exactly one learning actor by email."""
     # Tutor JWT authentication passes the actual Tutor document as the
@@ -127,7 +128,7 @@ def actor_for_user(user):
             return 'student', child
     if tutor:
         return 'tutor', tutor
-    raise LessonWorkflowError('Tài khoản chưa có hồ sơ học viên hoặc gia sư đang hoạt động.')
+    raise NoLearningProfile('Tài khoản chưa có hồ sơ học viên hoặc gia sư đang hoạt động.')
 
 
 def _subject_from_payload(data):
@@ -298,13 +299,21 @@ def create_learning_request(user, data):
 
 
 def visible_learning_requests(user):
-    actor_type, actor = actor_for_user(user)
+    try:
+        actor_type, actor = actor_for_user(user)
+    except NoLearningProfile:
+        # A new account simply has nothing to list yet.
+        return LearningRequest.objects.none()
     field = 'student' if actor_type == 'student' else 'tutor'
     return LearningRequest.objects(**{field: actor}).order_by('-created_at').select_related()
 
 
 def visible_lesson_sessions(user):
-    actor_type, actor = actor_for_user(user)
+    try:
+        actor_type, actor = actor_for_user(user)
+    except NoLearningProfile:
+        # A new account simply has nothing to list yet.
+        return Lesson.objects.none()
     field = 'student' if actor_type == 'student' else 'tutor'
     return Lesson.objects(**{field: actor}).order_by('session_date', 'start_time').select_related()
 
@@ -505,6 +514,14 @@ def _assert_slot_available(request_record):
 
 
 def update_learning_request(user, request_record, next_status):
+    # Two "accept" clicks, or two learners taking the same slot, must be handled
+    # one after the other, so the status is read again once the lock is held.
+    with booking_lock(f'tutor:{request_record.tutor.id}', f'student:{request_record.student.id}'):
+        request_record.reload()
+        return _update_learning_request(user, request_record, next_status)
+
+
+def _update_learning_request(user, request_record, next_status):
     actor_type, actor = actor_for_user(user)
     owns_student = actor_type == 'student' and request_record.student.id == actor.id
     owns_tutor = actor_type == 'tutor' and request_record.tutor.id == actor.id

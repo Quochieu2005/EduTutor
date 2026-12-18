@@ -2,7 +2,8 @@
 
 from rest_framework import serializers
 
-from api.v1.validation import SafeQuerySerializer
+from api.v1.validation import SafeQuerySerializer, check_not_blank_password
+from core.validation import MAX_EXPERIENCE_YEARS, max_birth_year
 
 
 # Sanity caps (VND). Without them an absurd value is shown publicly, and one
@@ -26,7 +27,10 @@ class TutorLoginSerializer(serializers.Serializer):
 
 class TutorChangePasswordSerializer(serializers.Serializer):
     current_password = serializers.CharField(max_length=72, trim_whitespace=False, write_only=True)
-    new_password = serializers.CharField(min_length=8, max_length=72, trim_whitespace=False, write_only=True)
+    new_password = serializers.CharField(
+        min_length=8, max_length=72, trim_whitespace=False, write_only=True,
+        validators=[check_not_blank_password],
+    )
     confirm_password = serializers.CharField(min_length=8, max_length=72, trim_whitespace=False, write_only=True)
 
     def validate(self, attrs):
@@ -113,7 +117,7 @@ class TutorProfileUpdateSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=150, required=False)
     phone = serializers.RegexField(r'^\+?[0-9 () .-]{7,20}$', max_length=20, required=False, allow_blank=True)
     avatar = serializers.ImageField(required=False, allow_null=True)
-    birth_year = serializers.IntegerField(min_value=1900, max_value=2100, required=False, allow_null=True)
+    birth_year = serializers.IntegerField(min_value=1900, required=False, allow_null=True)
     gender = serializers.ChoiceField(choices=('male', 'female', 'other'), required=False, allow_null=True)
     hometown = serializers.CharField(max_length=250, required=False, allow_blank=True)
     voice = serializers.CharField(max_length=150, required=False, allow_blank=True)
@@ -122,10 +126,15 @@ class TutorProfileUpdateSerializer(serializers.Serializer):
     education_level = serializers.CharField(max_length=150, required=False, allow_blank=True)
     major = serializers.CharField(max_length=250, required=False, allow_blank=True)
     institution = serializers.CharField(max_length=350, required=False, allow_blank=True)
-    experience_years = serializers.IntegerField(min_value=0, required=False)
+    experience_years = serializers.IntegerField(min_value=0, max_value=MAX_EXPERIENCE_YEARS, required=False)
     hourly_rate_min = serializers.IntegerField(min_value=0, max_value=MAX_HOURLY_RATE, required=False, allow_null=True)
     hourly_rate_max = serializers.IntegerField(min_value=0, max_value=MAX_HOURLY_RATE, required=False, allow_null=True)
     teaching_mode = serializers.ChoiceField(choices=('online', 'offline', 'both'), required=False)
+
+    def validate_birth_year(self, value):
+        if value is not None and value > max_birth_year():
+            raise serializers.ValidationError(f'Năm sinh không được sau {max_birth_year()}.')
+        return value
 
     def validate_name(self, value):
         value = value.strip()

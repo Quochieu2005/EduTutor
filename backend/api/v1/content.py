@@ -24,7 +24,7 @@ from api.v1.accounts.services import SocialTokenError, ensure_student_profile
 from core.admin_contacts import ADMIN_HEADER_NOTIFICATION_CACHE_KEY, NEW_CONTACT_COUNT_CACHE_KEY
 from core.documents import Banner, BlogCategory, BlogPost, Contact
 from tutors.documents import Province, Subject, Ward
-from api.throttles import ContactEmailThrottle
+from api.throttles import ContactEmailThrottle, IntakeBurstThrottle, RefundRejectedMixin
 from api.v1.validation import SafeQuerySerializer
 
 logger = logging.getLogger(__name__)
@@ -184,7 +184,9 @@ class ContactSerializer(serializers.Serializer):
 
 class ContactThrottle(SimpleRateThrottle):
     scope = 'contact_intake'
-    rate = '5/hour'
+    accepted_only = True
+    # Per IP, so a whole class or office behind one wifi shares it.
+    rate = '30/hour'
 
     def get_cache_key(self, request, view):
         return self.cache_format % {'scope': self.scope, 'ident': self.get_ident(request)}
@@ -194,11 +196,11 @@ class ContactResponseSerializer(serializers.Serializer):
     message = serializers.CharField()
 
 
-class ContactCreateView(PublicView):
+class ContactCreateView(RefundRejectedMixin, PublicView):
     # Keep this endpoint usable for visitors, while recognizing a signed-in
     # website account so "Cần tư vấn" can start its learner profile.
     authentication_classes = [MongoJWTAuthentication]
-    throttle_classes = [ContactThrottle, ContactEmailThrottle]
+    throttle_classes = [IntakeBurstThrottle, ContactThrottle, ContactEmailThrottle]
 
     @extend_schema(tags=['Liên hệ'], request=ContactSerializer, responses={201: ContactResponseSerializer})
     def post(self, request):
@@ -209,8 +211,8 @@ class ContactCreateView(PublicView):
         if isinstance(user, User):
             try:
                 ensure_student_profile(user)
-            except SocialTokenError as error:
-                return Response({'detail': str(error)}, status=status.HTTP_400_BAD_REQUEST)
+            except SocialTokenError:
+                pass  # a locked or incomplete learner must still be able to reach support
         Contact(**serializer.validated_data, status='new').save()
         try:
             cache.delete_many((NEW_CONTACT_COUNT_CACHE_KEY, ADMIN_HEADER_NOTIFICATION_CACHE_KEY))

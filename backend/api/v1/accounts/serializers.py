@@ -2,24 +2,22 @@
 
 from rest_framework import serializers
 
+from api.v1.validation import check_not_blank_password
+
 
 class RegisterSerializer(serializers.Serializer):
     username = serializers.RegexField(r'^[A-Za-z0-9_]{3,50}$')
     display_name = serializers.CharField(max_length=150, required=False, allow_blank=True)
     email = serializers.EmailField()
-    password = serializers.CharField(min_length=8, max_length=72, trim_whitespace=False, write_only=True)
+    password = serializers.CharField(
+        min_length=8, max_length=72, trim_whitespace=False, write_only=True,
+        validators=[check_not_blank_password],
+    )
+
     def validate_password(self, value):
         if len(value.encode('utf-8')) > 72:
             raise serializers.ValidationError('Mật khẩu không được vượt quá 72 byte.')
         return value
-
-
-class VerifyEmailSerializer(serializers.Serializer):
-    token = serializers.CharField(min_length=32, max_length=200, trim_whitespace=True, write_only=True)
-
-
-class ResendVerificationSerializer(serializers.Serializer):
-    email = serializers.EmailField()
 
 
 class LoginSerializer(serializers.Serializer):
@@ -31,7 +29,10 @@ class LoginSerializer(serializers.Serializer):
 
 class ChangePasswordSerializer(serializers.Serializer):
     current_password = serializers.CharField(max_length=72, trim_whitespace=False, write_only=True)
-    new_password = serializers.CharField(min_length=8, max_length=72, trim_whitespace=False, write_only=True)
+    new_password = serializers.CharField(
+        min_length=8, max_length=72, trim_whitespace=False, write_only=True,
+        validators=[check_not_blank_password],
+    )
     confirm_password = serializers.CharField(min_length=8, max_length=72, trim_whitespace=False, write_only=True)
 
     def validate(self, attrs):
@@ -71,7 +72,10 @@ class ForgotPasswordSerializer(serializers.Serializer):
 
 class ResetPasswordSerializer(serializers.Serializer):
     token = serializers.CharField(min_length=32, max_length=200, trim_whitespace=True, write_only=True)
-    new_password = serializers.CharField(min_length=8, max_length=72, trim_whitespace=False, write_only=True)
+    new_password = serializers.CharField(
+        min_length=8, max_length=72, trim_whitespace=False, write_only=True,
+        validators=[check_not_blank_password],
+    )
     confirm_password = serializers.CharField(min_length=8, max_length=72, trim_whitespace=False, write_only=True)
 
     def validate(self, attrs):

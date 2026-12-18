@@ -354,3 +354,69 @@ class PublicTutorFilterTests(MongoTestCase):
         self.assertEqual(response.status_code, 200, response.content)
         saved = type(tutor).objects(id=tutor.id).first()
         self.assertEqual((saved.birth_year, saved.hourly_rate_min, saved.hourly_rate_max), (None, None, None))
+
+
+class TutorQuestionTests(MongoTestCase):
+    def test_a_new_account_can_ask_a_tutor_a_question(self):
+        from accounts.documents import User
+        from api.v1.accounts.services import token_pair_for
+
+        make_tutor()
+        user = User(username='moi', email='moi@example.com', display_name='Người Mới', email_verified=True)
+        user.set_password(PASSWORD)
+        user.save()
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION='Bearer ' + token_pair_for(user)['access'])
+
+        response = client.post(
+            '/api/v1/feedback/questions/tutors/gs-a/', {'content': 'Thầy còn nhận lớp không?'}, format='json')
+
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(Student.objects(email='moi@example.com').count(), 1)
+
+
+class TutorApplicationEmailTests(MongoTestCase):
+    def test_a_learner_address_is_refused_because_it_could_never_get_a_tutor_login(self):
+        from accounts.documents import User
+        from tutors.documents import TutorApplication
+
+        user = User(username='hv', email='hv@example.com', display_name='Học viên')
+        user.set_password(PASSWORD)
+        user.save()
+
+        response = APIClient().post('/api/v1/tutors/applications/', {
+            'name': 'Học viên', 'email': 'HV@example.com', 'phone': '0900000000',
+        }, format='multipart')
+
+        self.assertEqual(response.status_code, 409, response.data)
+        self.assertEqual(TutorApplication.objects.count(), 0)
+
+
+class LockedLearnerTests(MongoTestCase):
+    def test_a_locked_learner_cannot_invite_a_tutor_or_post_a_class(self):
+        from accounts.documents import User
+        from api.v1.accounts.services import SocialTokenError, ensure_student_profile
+        from api.v1.tutors.views import _requester_profile
+
+        user = User(username='khoa', email='khoa@example.com', display_name='Bị Khóa', email_verified=True)
+        user.set_password(PASSWORD)
+        user.save()
+        student = ensure_student_profile(user)
+        Student.objects(id=student.id).update_one(set__status='inactive')
+
+        with self.assertRaises(SocialTokenError):
+            ensure_student_profile(user)
+        self.assertIsNone(_requester_profile(user))
+
+
+class SecondLearnerTests(MongoTestCase):
+    def test_more_than_one_website_account_can_become_a_learner(self):
+        from accounts.documents import User
+        from api.v1.accounts.services import ensure_student_profile
+
+        for name in ('an', 'binh', 'chi'):
+            user = User(username=name, email=f'{name}@example.com', email_verified=True)
+            user.set_password(PASSWORD)
+            user.save()
+            self.assertIsNotNone(ensure_student_profile(user))
+        self.assertEqual(Student.objects.count(), 3)

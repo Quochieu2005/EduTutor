@@ -96,7 +96,6 @@ export default function RecruitmentJobDetailClient({ slug }: { slug: string }) {
     setForm((current) => ({
       ...current,
       name: current.name || user.fullName || "",
-      email: current.email || user.primaryEmailAddress?.emailAddress || "",
       phone: current.phone || user.primaryPhoneNumber?.phoneNumber || "",
     }));
   }, [user]);
@@ -140,7 +139,8 @@ export default function RecruitmentJobDetailClient({ slug }: { slug: string }) {
       setIsSubmitted(true);
       toast.success("Đã gửi hồ sơ ứng tuyển. EduTutor sẽ liên hệ sau khi kiểm duyệt.");
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Không thể gửi hồ sơ lúc này.";
+      const detail = (error as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
+      const message = typeof detail === "string" ? detail : "Không thể gửi hồ sơ lúc này.";
       setSubmitError(message || "Không thể gửi hồ sơ lúc này. Vui lòng thử lại sau.");
       toast.error(message || "Không thể gửi hồ sơ lúc này.");
     } finally {
@@ -208,7 +208,7 @@ export default function RecruitmentJobDetailClient({ slug }: { slug: string }) {
               <form onSubmit={handleSubmit} className="mt-6 space-y-4">
                 {submitError && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{submitError}</div>}
                 <div><label htmlFor="recruitment-name" className="mb-1.5 block text-sm font-semibold">Họ và tên <span className="text-rose-500">*</span></label><input id="recruitment-name" required value={form.name} onChange={(event) => update("name", event.target.value)} className={inputClass} placeholder="Nguyễn Văn A" /></div>
-                <div><label htmlFor="recruitment-email" className="mb-1.5 block text-sm font-semibold">Email nhận phản hồi <span className="text-rose-500">*</span></label><input id="recruitment-email" type="email" required value={form.email} onChange={(event) => update("email", event.target.value)} className={inputClass} placeholder="you@example.com" /></div>
+                <div><label htmlFor="recruitment-email" className="mb-1.5 block text-sm font-semibold">Email nhận phản hồi <span className="text-rose-500">*</span></label><input id="recruitment-email" type="email" required value={form.email} onChange={(event) => update("email", event.target.value)} className={inputClass} placeholder="you@example.com" /><p className="mt-1 text-xs text-slate-500">Dùng email chưa đăng ký tài khoản học viên.</p></div>
                 <div><label htmlFor="recruitment-phone" className="mb-1.5 block text-sm font-semibold">Số điện thoại <span className="text-rose-500">*</span></label><input id="recruitment-phone" type="tel" required value={form.phone} onChange={(event) => update("phone", event.target.value)} className={inputClass} placeholder="0901 234 567" /></div>
                 <div><label htmlFor="recruitment-cover" className="mb-1.5 block text-sm font-semibold">Giới thiệu / thư ứng tuyển</label><textarea id="recruitment-cover" rows={5} value={form.coverLetter} onChange={(event) => update("coverLetter", event.target.value)} className={inputClass} placeholder="Kinh nghiệm, thành tích và thời gian có thể nhận lớp..." /></div>
                 <FileField id="recruitment-cv" label="CV / hồ sơ gia sư" required file={cvFile} onChange={setCvFile} />

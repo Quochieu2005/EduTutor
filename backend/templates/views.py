@@ -27,12 +27,14 @@ from mongoengine import DoesNotExist, NotUniqueError, ValidationError
 from mongoengine.connection import ConnectionFailure
 from pymongo.errors import PyMongoError
 
-from accounts.admin_access import ADMIN_PERMISSIONS
+from core.validation import MAX_EXPERIENCE_YEARS, error_text, is_valid_phone
+from accounts.admin_access import ADMIN_PERMISSIONS, can_view, is_unrestricted
 from core.background import run_in_background
 from accounts.documents import Admin, AuthToken, Parent, Student, User, UserPasswordResetToken
 from accounts.email_registry import assert_email_available
 from accounts.cloudinary_media import (
-    delete_asset, delete_tutor_application_documents, upload_admin_avatar, upload_banner_image,
+    application_document_fetch_url, delete_asset, delete_tutor_application_documents,
+    upload_admin_avatar, upload_banner_image,
     upload_blog_thumbnail,
     upload_tutor_avatar,
 )
@@ -44,7 +46,7 @@ from core.documents import (
 from core.admin_audit import activity_logs, record_admin_activity
 from core.admin_query_stats import reference_counts
 from core.admin_classes import classes_page_config
-from core.account_lifecycle import delete_tutor_cascade, revoke_auth_tokens
+from core.account_lifecycle import delete_tutor_cascade, has_money_history, revoke_auth_tokens
 from core.admin_students import (
     student_delete,
     student_edit,
@@ -83,6 +85,7 @@ from core.admin_schedules import (
     LESSON_STATUS_LABELS,
     MODE_LABELS,
     PAYMENT_STATUS_LABELS,
+    schedule_cancel,
     schedule_create,
     schedule_delete,
     schedule_edit,
@@ -1117,7 +1120,7 @@ def banner_create(request):
         banner = Banner(**_banner_values(request)).save()
         record_admin_activity(request, 'create', banner)
     except (ValueError, ValidationError, NotUniqueError) as exc:
-        messages.error(request, str(exc) or 'Không thể tạo banner.')
+        messages.error(request, error_text(exc, 'Không thể tạo banner.'))
     else:
         messages.success(request, 'Tạo banner thành công.')
     return redirect('management-page', module='slides')
@@ -1139,7 +1142,7 @@ def banner_edit(request, banner_id):
         if banner.image_public_id and banner.image_public_id != previous_public_id:
             delete_asset(previous_public_id)
     except (ValueError, ValidationError, NotUniqueError) as exc:
-        messages.error(request, str(exc) or 'Không thể cập nhật banner.')
+        messages.error(request, error_text(exc, 'Không thể cập nhật banner.'))
     else:
         record_admin_activity(request, 'update', banner)
         messages.success(request, 'Cập nhật banner thành công.')
@@ -1285,7 +1288,7 @@ def blog_post_create(request):
             published_at=datetime.now(timezone.utc) if status == 'published' else None,
         ).save()
     except (ValueError, ValidationError, NotUniqueError) as exc:
-        messages.error(request, str(exc) or 'Không thể tạo bài viết.')
+        messages.error(request, error_text(exc, 'Không thể tạo bài viết.'))
         return redirect('management-page', module='blog')
 
     record_admin_activity(request, 'create', post)
@@ -1354,7 +1357,7 @@ def blog_post_edit(request, slug):
         post.updated_at = datetime.now(timezone.utc)
         post.save()
     except (ValueError, ValidationError, NotUniqueError) as exc:
-        messages.error(request, str(exc) or 'Không thể cập nhật bài viết.')
+        messages.error(request, error_text(exc, 'Không thể cập nhật bài viết.'))
         return redirect('management-page', module='blog')
     record_admin_activity(request, 'update', post)
     messages.success(request, 'Cập nhật bài viết thành công.')
@@ -1587,7 +1590,7 @@ def tutor_job_create(request):
         )
         job.save()
     except (ValueError, ValidationError, NotUniqueError) as exc:
-        messages.error(request, str(exc) or 'Không thể tạo tin tuyển dụng.')
+        messages.error(request, error_text(exc, 'Không thể tạo tin tuyển dụng.'))
         return redirect('management-page', module='tutor-jobs')
 
     record_admin_activity(request, 'create', job)
@@ -1633,7 +1636,7 @@ def tutor_job_edit(request, slug):
         job.updated_at = datetime.now(timezone.utc)
         job.save()
     except (ValueError, ValidationError, NotUniqueError) as exc:
-        messages.error(request, str(exc) or 'Không thể cập nhật tin tuyển dụng.')
+        messages.error(request, error_text(exc, 'Không thể cập nhật tin tuyển dụng.'))
         return redirect('management-page', module='tutor-jobs')
 
     record_admin_activity(request, 'update', job)
@@ -1771,7 +1774,7 @@ def tutor_extract_cv(request):
             raise ValueError('Không tìm thấy chữ có thể đọc trong CV. PDF scan/ảnh hiện chưa hỗ trợ OCR; hãy dùng PDF có thể bôi đen văn bản hoặc DOCX.')
         values = _tutor_cv_values(text)
     except (ValueError, ImportError, OSError) as exc:
-        return JsonResponse({'ok': False, 'message': str(exc) or 'Không thể đọc CV.'}, status=400)
+        return JsonResponse({'ok': False, 'message': error_text(exc, 'Không thể đọc CV.')}, status=400)
     if not values:
         return JsonResponse({'ok': False, 'message': 'Không nhận diện được thông tin để tự điền. Vui lòng nhập thủ công.'}, status=422)
     return JsonResponse({'ok': True, 'values': values, 'message': 'Đã điền các thông tin nhận diện được. Vui lòng kiểm tra trước khi lưu.'})
@@ -1810,6 +1813,12 @@ def _tutor_form_values(request, tutor=None):
         email_query = email_query.filter(id__ne=tutor.id)
     if email_query.first():
         raise ValueError('Email này đã được sử dụng bởi gia sư khác.')
+    phone = request.POST.get('phone', '').strip()
+    if phone and not is_valid_phone(phone):
+        raise ValueError('Số điện thoại không hợp lệ.')
+    experience = request.POST.get('experience_years', '').strip()
+    if experience.isdigit() and int(experience) > MAX_EXPERIENCE_YEARS:
+        raise ValueError(f'Số năm kinh nghiệm không được vượt quá {MAX_EXPERIENCE_YEARS}.')
     subject = _required_active_subject(request)
     province = Province.objects(id=province_id).first()
     ward = Ward.objects(id=ward_id, province=province).first() if province else None
@@ -1887,7 +1896,7 @@ def tutor_create(request):
         tutor.save()
         _save_tutor_relations(tutor, values)
     except (ValueError, ValidationError, NotUniqueError) as exc:
-        return _tutor_redirect(request, str(exc) or 'Không thể tạo gia sư.', error=True)
+        return _tutor_redirect(request, error_text(exc, 'Không thể tạo gia sư.'), error=True)
     record_admin_activity(request, 'create', tutor)
     try:
         EmailMessage(
@@ -1937,7 +1946,7 @@ def tutor_edit(request, slug):
         if values['avatar_upload'] and old_public_id and old_public_id != tutor.avatar_public_id:
             delete_asset(old_public_id)
     except (ValueError, ValidationError, NotUniqueError) as exc:
-        return _tutor_redirect(request, str(exc) or 'Không thể cập nhật gia sư.', error=True)
+        return _tutor_redirect(request, error_text(exc, 'Không thể cập nhật gia sư.'), error=True)
     record_admin_activity(request, 'update', tutor)
     return _tutor_redirect(request, 'Cập nhật hồ sơ gia sư thành công.')
 
@@ -2020,6 +2029,12 @@ def tutor_delete(request, slug):
     tutor = Tutor.objects(slug=slug).first()
     if tutor is None:
         return JsonResponse({'ok': False, 'message': 'Không tìm thấy gia sư.'}, status=404)
+
+    if has_money_history(tutor=tutor):
+        return JsonResponse({'ok': False, 'message': (
+            'Gia sư này đã có thanh toán nên không thể xóa (sẽ mất lịch sử tiền). '
+            'Hãy chuyển sang Inactive.'
+        )}, status=409)
 
     delete_asset(tutor.avatar_public_id)
     summary = delete_tutor_cascade(tutor)
@@ -2170,7 +2185,8 @@ def tutor_application_document(request, application_id, document_type):
         return HttpResponse('Tài liệu không nằm trong kho lưu trữ hợp lệ.', status=400)
     try:
         request_headers = {'User-Agent': 'EduTutor-admin-document-preview/1.0'}
-        with urlopen(UrlRequest(url, headers=request_headers), timeout=10) as remote:
+        source = application_document_fetch_url(url)
+        with urlopen(UrlRequest(source, headers=request_headers), timeout=10) as remote:
             content = remote.read(6 * 1024 * 1024 + 1)
             content_type = remote.headers.get_content_type()
         if len(content) > 6 * 1024 * 1024:
@@ -2257,7 +2273,7 @@ def tutor_application_review(request, application_id):
         application.save()
         record_admin_activity(request, 'update', application)
     except (ValueError, ValidationError) as exc:
-        return _tutor_application_redirect(request, 'tutor-approvals', str(exc), error=True)
+        return _tutor_application_redirect(request, 'tutor-approvals', error_text(exc), error=True)
 
     _send_application_feedback_safely(request, application, feedback_type, note=note)
     # A rejection ends the process here, so stay on the screening queue.
@@ -2353,7 +2369,7 @@ def tutor_application_schedule(request, application_id):
             _sync_trial_account_expiry(application)
         record_admin_activity(request, 'update', application)
     except (ValueError, ValidationError) as exc:
-        return _tutor_application_redirect(request, redirect_module, str(exc), error=True)
+        return _tutor_application_redirect(request, redirect_module, error_text(exc), error=True)
 
     _send_application_feedback_safely(request, application, feedback_type, note=note, schedule=scheduled_at)
     label = 'phỏng vấn' if feedback_type == 'interview' else 'dạy thử'
@@ -2431,7 +2447,7 @@ def tutor_application_decision(request, application_id):
         application.save()
         record_admin_activity(request, 'update', application)
     except (ValueError, ValidationError) as exc:
-        return _tutor_application_redirect(request, redirect_module, str(exc), error=True)
+        return _tutor_application_redirect(request, redirect_module, error_text(exc), error=True)
 
     _send_application_feedback_safely(request, application, feedback_type, note=note)
     return _tutor_application_redirect(request, redirect_module, success_message)
@@ -2602,7 +2618,7 @@ def tutor_application_trial_account(request, application_id):
         application.save()
         record_admin_activity(request, 'create' if created else 'update', tutor)
     except (ValueError, ValidationError, NotUniqueError) as exc:
-        return _tutor_application_redirect(request, 'tutor-trials', str(exc) or 'Không thể cấp tài khoản dạy thử.', error=True)
+        return _tutor_application_redirect(request, 'tutor-trials', error_text(exc, 'Không thể cấp tài khoản dạy thử.'), error=True)
 
     try:
         _send_trial_account_email(tutor, temporary_password, application.trial_at)
@@ -2664,7 +2680,7 @@ def tutor_application_onboarding(request, application_id):
         application.save()
         record_admin_activity(request, 'update', application)
     except (ValueError, ValidationError) as exc:
-        return _tutor_application_redirect(request, 'tutor-onboarding', str(exc), error=True)
+        return _tutor_application_redirect(request, 'tutor-onboarding', error_text(exc), error=True)
 
     if status == 'processing':
         _send_application_feedback_safely(request, application, 'onboarding')
@@ -2672,6 +2688,9 @@ def tutor_application_onboarding(request, application_id):
 
 
 def management_page(request, module):
+    if not can_view(request.admin_account, module):
+        messages.error(request, 'Bạn chưa được cấp quyền xem mục này.')
+        return redirect('dashboard-slash')
     if module == 'contacts':
         from core.admin_contacts import contacts
         return contacts(request)
@@ -2707,6 +2726,13 @@ def management_page(request, module):
         config = _recruitment_page_config(module) or MANAGEMENT_PAGES.get(module)
     if config is None:
         return page_not_found(request)
+    if module == 'administrators' and not is_unrestricted(request.admin_account):
+        # A limited account only manages itself.
+        own = [
+            (record, row) for record, row in zip(config['records'], config['rows'])
+            if record.id == request.admin_account.id
+        ]
+        config = {**config, 'records': [r for r, _ in own], 'rows': [r for _, r in own]}
 
     page = {
         **config,
@@ -2723,6 +2749,11 @@ def management_page(request, module):
         page['can_create'] = False
     if module in ('tutor-candidates', 'tutor-approvals', 'tutor-interviews', 'tutor-trials', 'tutor-onboarding'):
         page['show_actions'] = True
+    if module == 'roles-permissions':
+        # A summary of the two fixed roles; permissions are granted per account
+        # on the administrators page.
+        page['can_manage'] = False
+        page['can_create'] = False
     if module == 'classes':
         # Classes are derived from lesson schedules.  Add/edit/delete is done
         # on the schedule page so there is only one source of truth.
@@ -2733,6 +2764,9 @@ def management_page(request, module):
         # nhận. Admin chỉ giám sát, không thay hai bên quyết định lịch.
         page['can_manage'] = False
         page['can_create'] = False
+        # Cancelling is the exception: otherwise a lesson that will not happen
+        # stays "scheduled" forever.
+        page['show_actions'] = True
     if module == 'locations':
         page['can_manage'] = False
         page['can_create'] = False
@@ -3124,6 +3158,10 @@ def management_page(request, module):
                 }),
                 'can_edit': False,
                 'can_delete': False,
+                'cancel_url': (
+                    reverse('schedule-cancel', kwargs={'lesson_id': lesson.id})
+                    if lesson.status == 'scheduled' else ''
+                ),
             })
         elif module == 'payments':
             payment = config['records'][index - 1]
@@ -3492,7 +3530,7 @@ def administrator_create(request):
             admin.profile_image_public_id = uploaded_image['public_id']
         admin.save(force_insert=True)
     except (ValueError, ValidationError, NotUniqueError) as exc:
-        message = str(exc) if isinstance(exc, ValueError) else 'Thông tin quản trị viên không hợp lệ hoặc bị trùng.'
+        message = error_text(exc) if isinstance(exc, ValueError) else 'Thông tin quản trị viên không hợp lệ hoặc bị trùng.'
         return _admin_management_redirect(request, message, error=True)
 
     record_admin_activity(request, 'create', admin)
@@ -3515,7 +3553,7 @@ def administrator_edit(request, slug):
         try:
             new_permissions = _check_permission_keys(_admin_form_values(request)['permissions'])
         except ValueError as exc:
-            return _admin_management_redirect(request, str(exc), error=True)
+            return _admin_management_redirect(request, error_text(exc), error=True)
         if new_permissions != admin.permissions:
             admin.permissions = new_permissions
             # Sessions and tokens carry no permission data, but a changed grant
@@ -3582,7 +3620,7 @@ def administrator_edit(request, slug):
             admin.session_version += 1
         admin.save()
     except (ValueError, ValidationError, NotUniqueError) as exc:
-        message = str(exc) if isinstance(exc, ValueError) else 'Thông tin quản trị viên không hợp lệ hoặc bị trùng.'
+        message = error_text(exc) if isinstance(exc, ValueError) else 'Thông tin quản trị viên không hợp lệ hoặc bị trùng.'
         return _admin_management_redirect(request, message, error=True)
 
     record_admin_activity(request, 'update', admin)
@@ -3828,7 +3866,8 @@ def _dashboard_analytics(today, now):
     def chart_points(values):
         points = []
         for x, day, value in zip(x_positions, week_dates, values):
-            y = round(265 - (value / chart_max) * 260, 2)
+            # Text, so the Vietnamese locale does not print "265,0" inside the SVG.
+            y = f'{265 - (value / chart_max) * 260:.2f}'
             points.append({
                 'x': x, 'y': y, 'value': value,
                 'label': f'{day.strftime("%d/%m")} · {day.strftime("%A")}',
@@ -4049,6 +4088,18 @@ def dashboard(request):
         # Keep the snapshot short-lived so recent admin actions appear without
         # making every dashboard request repeat the chart queries.
         cache.set(cache_key, dashboard_data, 60)
+    # The snapshot is shared by all admins, so hide personal rows on a copy.
+    dashboard_data = dict(dashboard_data)
+    admin = request.admin_account
+    for key, section in (('lessons', 'schedules'), ('applications', 'tutor-approvals')):
+        if not can_view(admin, section):
+            dashboard_data[key] = []
+    if not can_view(admin, 'payments'):
+        finance = dict(dashboard_data['finance'])
+        finance['reports'] = {
+            period: {**report, 'payments': []} for period, report in finance['reports'].items()
+        }
+        dashboard_data['finance'] = finance
     return render(request, 'admin/dashboard.html', {
         'welcome_email': welcome_email,
         'dashboard': dashboard_data,

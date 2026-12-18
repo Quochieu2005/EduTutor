@@ -15,6 +15,7 @@ import { edututorApi, type Province, type Subject, type Ward } from "@/lib/edutu
 import { toast } from "@/lib/toast";
 import { apiErrorMessage } from "@/lib/api";
 import { useLiveApiRevision } from "@/lib/use-live-api-revision";
+import { TimeSelect } from "@/components/TimeSelect";
 import { MoneyInput } from "@/components/MoneyInput";
 
 const GRADE_OPTIONS = [
@@ -195,7 +196,7 @@ export function ClassRequestForm() {
 
   return (
     <section id="create-class" className="scroll-mt-28 rounded-2xl border border-blue-100 bg-white p-5 shadow-sm sm:p-7">
-      <div className="grid gap-7 lg:grid-cols-[minmax(0,1fr)_280px]">
+      <div className="grid grid-cols-1 gap-7 lg:grid-cols-[minmax(0,1fr)_280px]">
         <form onSubmit={submit} className="min-w-0">
           <div className="border-b border-slate-100 pb-4">
             <div className="flex items-center gap-2 text-blue-600"><FileTextOutlined /><span className="text-sm font-bold">Đăng lớp tìm gia sư</span></div>
@@ -218,7 +219,7 @@ export function ClassRequestForm() {
             <label className="text-sm font-semibold text-slate-700">Xã/phường {form.teachingMode !== "online" && <span className="text-rose-500">*</span>}<select disabled={form.teachingMode === "online" || !form.provinceId} value={form.wardId} onChange={(event) => update("wardId", event.target.value)} className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal outline-none focus:border-blue-500 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"><option value="">{form.teachingMode === "online" ? "Không áp dụng khi học online" : "Chọn xã/phường"}</option>{wards.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
             <label className="text-sm font-semibold text-slate-700">Học phí từ (VNĐ/tháng)<MoneyInput value={form.budgetMin} onChange={(next) => update("budgetMin", next)} placeholder="Ví dụ: 1.500.000" className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm font-normal outline-none focus:border-blue-500" /></label>
             <label className="text-sm font-semibold text-slate-700">Học phí đến (VNĐ/tháng)<MoneyInput value={form.budgetMax} onChange={(next) => update("budgetMax", next)} placeholder="Ví dụ: 2.500.000" className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm font-normal outline-none focus:border-blue-500" /></label>
-            <fieldset className="sm:col-span-2">
+            <fieldset className="min-w-0 sm:col-span-2">
               <legend className="text-sm font-semibold text-slate-700">Lịch học mong muốn</legend>
               <p className="mt-1 text-xs text-slate-500">Chọn ngày và buổi có thể học như lịch của gia sư, rồi xác định khung giờ bên dưới.</p>
               <div className="mt-3 overflow-x-auto rounded-xl border border-slate-200" role="group" aria-label="Buổi học mong muốn">
@@ -238,8 +239,8 @@ export function ClassRequestForm() {
                 </div>
               </div>
             </fieldset>
-            <label className="text-sm font-semibold text-slate-700">Giờ bắt đầu <span className="text-rose-500">*</span><input disabled={!(form.scheduleSlots ?? []).length} type="time" value={form.startTime} onChange={(event) => update("startTime", event.target.value)} className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm font-normal outline-none focus:border-blue-500 disabled:cursor-not-allowed disabled:bg-slate-50" /></label>
-            <label className="text-sm font-semibold text-slate-700">Giờ kết thúc <span className="text-rose-500">*</span><input disabled={!(form.scheduleSlots ?? []).length} min={form.startTime || undefined} type="time" value={form.endTime} onChange={(event) => update("endTime", event.target.value)} className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm font-normal outline-none focus:border-blue-500 disabled:cursor-not-allowed disabled:bg-slate-50" /></label>
+            <label className="text-sm font-semibold text-slate-700">Giờ bắt đầu <span className="text-rose-500">*</span><TimeSelect disabled={!(form.scheduleSlots ?? []).length} value={form.startTime} min="05:00" max="22:45" onChange={(event) => update("startTime", event.target.value)} className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm font-normal outline-none focus:border-blue-500 disabled:cursor-not-allowed disabled:bg-slate-50" /></label>
+            <label className="text-sm font-semibold text-slate-700">Giờ kết thúc <span className="text-rose-500">*</span><TimeSelect disabled={!(form.scheduleSlots ?? []).length} min="05:00" max="23:00" after={form.startTime} value={form.endTime} onChange={(event) => update("endTime", event.target.value)} className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm font-normal outline-none focus:border-blue-500 disabled:cursor-not-allowed disabled:bg-slate-50" /></label>
             <label className="sm:col-span-2 text-sm font-semibold text-slate-700">Mô tả yêu cầu <span className="text-rose-500">*</span><textarea rows={4} value={form.description} onChange={(event) => update("description", event.target.value)} placeholder="Nêu trình độ hiện tại, mục tiêu học, hình thức học và yêu cầu đối với gia sư..." className="mt-1.5 w-full resize-y rounded-xl border border-slate-200 p-3 text-sm font-normal outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" /></label>
           </div>
           <button type="submit" disabled={submitting} className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white shadow-md shadow-blue-600/20 hover:bg-blue-700 disabled:opacity-60"><SendOutlined />{submitting ? <><LoadingOutlined className="animate-spin" />Đang đăng lớp...</> : "Đăng yêu cầu tìm gia sư"}</button>

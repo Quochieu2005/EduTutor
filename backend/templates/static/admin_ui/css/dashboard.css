@@ -331,6 +331,10 @@ button {
   align-items: center;
   justify-content: center;
   width: fit-content;
+  /* narrow screens scroll the tab strip instead of widening the page */
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
   height: 36px;
   gap: 0;
   padding: 3px;
@@ -339,6 +343,7 @@ button {
   color: var(--muted-foreground);
 }
 .dashboard-tab {
+  white-space: nowrap;
   display: inline-flex;
   flex: 1;
   align-items: center;
@@ -359,6 +364,11 @@ button {
     color 0.18s ease,
     box-shadow 0.18s ease,
     background-color 0.18s ease;
+}
+@media (max-width: 420px) {
+  .dashboard-tab {
+    padding-inline: 4px;
+  }
 }
 .dashboard-tab:hover:not(:disabled) {
   background: var(--accent);
