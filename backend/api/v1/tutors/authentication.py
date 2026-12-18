@@ -5,9 +5,7 @@ from dataclasses import dataclass
 from drf_spectacular.extensions import OpenApiAuthenticationExtension
 from rest_framework import authentication, exceptions
 
-from api.v1.accounts.authentication import (
-    active_tutor_for_payload, decode_access_token, require_password_change_done,
-)
+from api.v1.accounts.authentication import active_tutor_for_payload, decode_access_token
 from tutors.documents import Tutor
 
 
@@ -38,7 +36,6 @@ class TutorJWTAuthentication(authentication.BaseAuthentication):
         if payload.get('actor') != 'tutor':
             raise exceptions.AuthenticationFailed('Access token gia sư không hợp lệ.')
         tutor = active_tutor_for_payload(payload)
-        require_password_change_done(request, tutor)
         return TutorPrincipal(tutor), payload
 
     def authenticate_header(self, request):
