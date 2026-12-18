@@ -188,38 +188,14 @@ class RegressionTests(MongoTestCase):
 
 
 class TemporaryPasswordTests(MongoTestCase):
-    """A tutor holding an admin-issued password may only change it."""
-
-    def temporary_tutor(self, **extra):
+    def test_a_temporary_password_is_only_a_reminder(self):
         tutor = Tutor(slug='tmp', name='Tmp', email='tmp@example.com', teaching_mode='online',
-                      must_change_password=True, **extra)
+                      must_change_password=True)
         tutor.set_password(PASSWORD)
-        tutor.save()
-        return tutor
-
-    def test_everything_else_is_refused_until_the_password_is_changed(self):
-        client = authed(self.temporary_tutor())
-        self.assertEqual(client.get('/api/v1/tutors/auth/profile/').status_code, 200)
-        self.assertEqual(client.get('/api/v1/tutors/auth/me/').status_code, 200)
-        blocked = client.get('/api/v1/lessons/sessions/')
-        self.assertEqual(blocked.status_code, 403)
-        self.assertEqual(blocked.json()['detail']['code'], 'password_change_required')
-        self.assertEqual(client.patch('/api/v1/tutors/auth/profile/', {'headline': 'x'}, format='json').status_code, 403)
-        self.assertEqual(client.get('/api/v1/tutors/auth/subject-change-requests/').status_code, 403)
-
-    def test_changing_the_password_lifts_the_restriction(self):
-        tutor = self.temporary_tutor()
-        client = authed(tutor)
-        changed = client.post('/api/v1/tutors/auth/change-password/', {
-            'current_password': PASSWORD, 'new_password': 'NewPass1!xx', 'confirm_password': 'NewPass1!xx',
-        }, format='json')
-        self.assertEqual(changed.status_code, 200)
-        fresh = authed(Tutor.objects(id=tutor.id).first())
-        self.assertEqual(fresh.get('/api/v1/lessons/sessions/').status_code, 200)
-
-    def test_tutors_who_sign_in_with_a_provider_are_not_locked_out(self):
-        client = authed(self.temporary_tutor(oauth_provider='google', oauth_uid='g-1'))
+        client = authed(tutor.save())
         self.assertEqual(client.get('/api/v1/lessons/sessions/').status_code, 200)
+        # The website still learns about it, to show the reminder.
+        self.assertTrue(client.get('/api/v1/tutors/auth/profile/').json()['must_change_password'])
 
 
 class ClassBoardSearchTests(MongoTestCase):

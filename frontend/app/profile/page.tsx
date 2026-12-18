@@ -174,8 +174,7 @@ export default function ProfilePage() {
   }, [refreshLearnerData, refreshPostedClasses, userTab]);
 
   // Tutors never reach this branch: they are rendered by <TutorPortal/> above,
-  // which loads its own data. (A copy of its requests lived here and, once a
-  // temporary password is enforced, only produced an error toast.)
+  // which loads its own data.
 
   async function handleProfileSave(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();

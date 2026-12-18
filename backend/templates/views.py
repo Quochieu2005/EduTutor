@@ -1909,7 +1909,7 @@ def tutor_create(request):
                 'Nếu bạn nhận nhiều email, chỉ sử dụng email mới nhất. '
                 'Mỗi lần cấp lại thông tin đăng nhập sẽ vô hiệu hóa mật khẩu trước đó.\n\n'
                 'Bạn có thể đăng nhập bằng mật khẩu này. '
-                'Hệ thống sẽ yêu cầu bạn đổi mật khẩu để bảo mật tài khoản.\n\n'
+                'Hệ thống sẽ nhắc bạn đổi mật khẩu để bảo mật tài khoản.\n\n'
                 'Trân trọng,\nEduTutor'
             ),
             from_email=settings.DEFAULT_FROM_EMAIL,
