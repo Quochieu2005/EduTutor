@@ -255,7 +255,7 @@ export function TutorDetailClient({ tutor }: TutorDetailClientProps) {
   const handleAddQuestion = async (e: React.FormEvent) => {
     e.preventDefault();
     if (getAuthSession()?.actorType === "tutor") {
-      toast.error("Gia sư trả lời bình luận trong mục Quản lý buổi học của hồ sơ.");
+      toast.error("Gia sư trả lời bình luận trong mục Câu hỏi của hồ sơ.");
       return;
     }
     if (!isSignedIn) {

@@ -30,7 +30,7 @@ export function useEduUser() {
     // Website accounts store the human name in ``display_name`` while tutor
     // and admin accounts use ``name``. Prefer the website field so an older
     // session cannot leave the header stuck on a generic label.
-    const name = String(account.display_name ?? account.name ?? account.username ?? "Tài khoản");
+    const name = String(account.display_name ?? account.name ?? account.fullName ?? account.username ?? "Tài khoản");
     const email = String(account.email ?? "");
     return {
       id: String(account.id ?? "local"), fullName: name,
@@ -39,7 +39,6 @@ export function useEduUser() {
       primaryEmailAddress: email ? { emailAddress: email } : null,
       primaryPhoneNumber: account.phone ? { phoneNumber: String(account.phone) } : null,
       publicMetadata: { role: session.actorType }, externalAccounts: [] as Array<never>,
-      delete: async () => { throw new Error("API chưa hỗ trợ xóa tài khoản."); },
     };
   }, [raw]);
   return { isLoaded: raw !== null, isSignedIn: Boolean(user), user };

@@ -885,14 +885,14 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!matches.length) {
       const empty = document.createElement("tr");
       empty.className = "users-no-results";
-      empty.innerHTML = `<td colspan="${columns.length + 2}">No results.</td>`;
+      empty.innerHTML = `<td colspan="${columns.length + 2}">Không có kết quả.</td>`;
       body.appendChild(empty);
     }
 
     if (pageSummary)
       pageSummary.textContent = matches.length
-        ? `Page ${page} of ${totalPages}`
-        : "No results";
+        ? `Trang ${page} / ${totalPages}`
+        : "Không có kết quả";
     if (currentPageButton) currentPageButton.textContent = page;
     if (previousButton) previousButton.disabled = page <= 1;
     if (nextButton) nextButton.disabled = page >= totalPages;
@@ -1102,7 +1102,7 @@ document.addEventListener("DOMContentLoaded", () => {
                     ? `${row ? "Cập nhật" : "Tạo"} lịch học`
                     : resourceKey === "payments"
                       ? "Lập hóa đơn học phí"
-                    : `${row ? "Edit" : "Add"} ${entity}`;
+                    : `${row ? "Sửa" : "Thêm"} ${entity}`;
     if (row) {
       [...form.elements].forEach((field) => {
         if (!field.name || field.name === "record_id") return;

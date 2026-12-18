@@ -31,7 +31,7 @@ def active_subjects():
     return Subject.objects(Q(status=1) | Q(status__exists=False))
 
 
-@method_decorator(cache_page(300), name='dispatch')
+@method_decorator(cache_page(30), name='dispatch')
 class SubjectListView(PublicSubjectView):
     pagination_class = StandardResultsSetPagination
 
@@ -57,7 +57,7 @@ class SubjectListView(PublicSubjectView):
         ])
 
 
-@method_decorator(cache_page(300), name='dispatch')
+@method_decorator(cache_page(30), name='dispatch')
 class SubjectDetailView(PublicSubjectView):
     @extend_schema(tags=['Môn học'], responses={200: SubjectSerializer})
     def get(self, request, slug):
@@ -68,7 +68,7 @@ class SubjectDetailView(PublicSubjectView):
         return Response(subject_payload(subject, tutor_map.get(int(subject.id), set())))
 
 
-@method_decorator(cache_page(300), name='dispatch')
+@method_decorator(cache_page(30), name='dispatch')
 class SubjectCategoryListView(PublicSubjectView):
     @extend_schema(tags=['Môn học'], responses={200: SubjectCategorySerializer(many=True)})
     def get(self, request):

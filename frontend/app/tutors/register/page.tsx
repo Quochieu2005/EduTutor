@@ -11,6 +11,8 @@ import { toast } from "@/lib/toast";
 import { MoneyInput } from "@/components/MoneyInput";
 import { useLiveApiRevision } from "@/lib/use-live-api-revision";
 
+const DRAFT_KEY = "edututor:tutor-register-draft";
+
 export default function TutorRegisterPage() {
   const apiRevision = useLiveApiRevision();
   const { isSignedIn, user } = useEduUser();
@@ -57,6 +59,15 @@ export default function TutorRegisterPage() {
     return () => { active = false; };
   }, [apiRevision]);
 
+  // Signing in leaves this page, so bring back what was typed before.
+  useEffect(() => {
+    const draft = window.sessionStorage.getItem(DRAFT_KEY);
+    if (!draft) return;
+    window.sessionStorage.removeItem(DRAFT_KEY);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setFormData((current) => ({ ...current, ...(JSON.parse(draft) as Partial<typeof current>) }));
+  }, []);
+
   useEffect(() => {
     if (!user) return;
     // Dữ liệu tài khoản API được tải bất đồng bộ; điền sẵn vào biểu mẫu.
@@ -73,7 +84,9 @@ export default function TutorRegisterPage() {
 
     // Yêu cầu đăng nhập EduTutor trước khi gửi form.
     if (!isSignedIn) {
-      openSignIn();
+      window.sessionStorage.setItem(DRAFT_KEY, JSON.stringify(formData));
+      toast.info(cvFile ? "Đăng nhập để gửi hồ sơ. Thông tin đã được giữ lại, bạn chỉ cần chọn lại tệp CV." : "Đăng nhập để gửi hồ sơ. Thông tin đã được giữ lại.");
+      openSignIn({ forceRedirectUrl: "/tutors/register" });
       return;
     }
 

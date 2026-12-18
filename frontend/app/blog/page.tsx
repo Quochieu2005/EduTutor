@@ -100,7 +100,7 @@ function BlogContent() {
           <p className="text-xs font-bold uppercase tracking-widest text-blue-600 mb-2">Góc chia sẻ EduTutor</p>
           <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">Blog EduTutor</h1>
           <p className="text-sm sm:text-base text-slate-500 mt-2">
-            Chọn một danh mục để xem các bài viết được xuất bản từ Admin.
+            Chọn một danh mục để xem các bài viết.
           </p>
         </div>
       </section>
@@ -122,7 +122,7 @@ function BlogContent() {
                 {category.name}
               </button>
             ))}
-            {categoriesError && <p className="text-xs text-rose-600">Không tải được danh mục Blog từ Admin.</p>}
+            {categoriesError && <p className="text-xs text-rose-600">Không tải được danh mục Blog.</p>}
           </div>
 
           {!selectedCategory ? (

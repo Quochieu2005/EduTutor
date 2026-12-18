@@ -1037,7 +1037,8 @@ class PostedClassApplicationDecisionView(APIView):
     permission_classes = [IsAuthenticated]
 
     def patch(self, request, application_id):
-        decision = str(request.data.get('status') or '').strip().lower()
+        data = request.data if isinstance(request.data, dict) else {}
+        decision = str(data.get('status') or '').strip().lower()
         if decision not in ('accepted', 'rejected'):
             return Response({'status': ['Chỉ chấp nhận accepted hoặc rejected.']}, status=400)
         requester = _requester_profile(request.user.user)

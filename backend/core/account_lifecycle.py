@@ -117,6 +117,27 @@ def delete_tutor_cascade(tutor):
     }
 
 
+def delete_own_account(user):
+    """Self-service removal, refused once there is teaching or money history."""
+    email = (user.email or '').strip().lower()
+    student = Student.objects(email=email).first()
+    if (
+        Parent.objects(email=email).first() or Tutor.objects(email=email).first()
+        or Admin.objects(email=email).first()
+        or (student and (
+            Payment.objects(student=student).first() or Lesson.objects(student=student).first()
+        ))
+    ):
+        raise ValueError(
+            'Tài khoản đã có lịch học, học phí hoặc hồ sơ liên kết nên không tự xóa được. '
+            'Vui lòng liên hệ hotline EduTutor 0931 44 9696.'
+        )
+    if student:
+        delete_student_cascade(student)
+    UserPasswordResetToken.objects(user=user).delete()
+    User.objects(id=user.id).delete()
+
+
 def delete_student_cascade(student):
     """Hard-delete a student and all schedules/classes tied to that student."""
     student_id = int(student.id)

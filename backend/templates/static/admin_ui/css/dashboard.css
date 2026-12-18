@@ -1613,6 +1613,16 @@ html[data-theme="dark"] .admin-sidebar__link i {
   place-items: center;
   font-size: 14px;
 }
+.command-empty {
+  padding: 24px 12px;
+  text-align: center;
+  opacity: 0.7;
+}
+
+.command-item[hidden] {
+  display: none;
+}
+
 .command-group.is-hidden {
   display: none;
 }

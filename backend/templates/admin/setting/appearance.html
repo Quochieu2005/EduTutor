@@ -4,7 +4,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Appearance | EduTutor Admin</title>
+    <title>Giao diện | EduTutor Quản trị</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -13,11 +13,11 @@
     />
     <link
       rel="stylesheet"
-      href="{% static 'admin_ui/css/dashboard.css' %}?v=21"
+      href="{% static 'admin_ui/css/dashboard.css' %}?v=23"
     />
     <link
       rel="stylesheet"
-      href="{% static 'admin_ui/css/setting.css' %}?v=26"
+      href="{% static 'admin_ui/css/setting.css' %}?v=27"
     />
   </head>
   <body>
@@ -33,7 +33,7 @@
       </div>
     </div>
     <script src="{% static 'admin_ui/js/collapsible.js' %}?v=3"></script>
-    <script src="{% static 'admin_ui/js/dashboard.js' %}?v=16"></script>
+    <script src="{% static 'admin_ui/js/dashboard.js' %}?v=17"></script>
     <script src="{% static 'admin_ui/js/appearance.js' %}?v=2"></script>
     <script>
       let appearanceToastTimer;
@@ -56,8 +56,6 @@
         localStorage.setItem("edututor-theme", theme);
         localStorage.setItem("edututor-font", font);
         const message = document.querySelector("#appearance-submit-message");
-        document.querySelector("#appearance-submit-values").textContent =
-          JSON.stringify({ theme, font }, null, 2);
         message.hidden = false;
         clearTimeout(appearanceToastTimer);
         appearanceToastTimer = setTimeout(() => {

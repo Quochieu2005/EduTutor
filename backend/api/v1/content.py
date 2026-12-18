@@ -82,7 +82,7 @@ class BannerSerializer(serializers.Serializer):
     sort_order = serializers.IntegerField()
 
 
-@method_decorator(cache_page(300), name='dispatch')
+@method_decorator(cache_page(30), name='dispatch')
 class BannerListView(PublicView):
     @extend_schema(tags=['Banner'], responses=BannerSerializer(many=True))
     def get(self, request):
@@ -103,7 +103,7 @@ def published_posts():
     ).order_by('-published_at', '-id')
 
 
-@method_decorator(cache_page(60), name='dispatch')
+@method_decorator(cache_page(30), name='dispatch')
 class BlogListView(PublicView):
     pagination_class = ContentPagination
     @extend_schema(tags=['Blog'], parameters=[BlogQuerySerializer], responses=BlogSerializer(many=True))
@@ -126,7 +126,7 @@ class BlogListView(PublicView):
         return paginator.get_paginated_response(BlogSerializer(page, many=True).data)
 
 
-@method_decorator(cache_page(300), name='dispatch')
+@method_decorator(cache_page(30), name='dispatch')
 class BlogDetailView(PublicView):
     @extend_schema(tags=['Blog'], responses=BlogDetailSerializer)
     def get(self, request, slug):
@@ -136,7 +136,7 @@ class BlogDetailView(PublicView):
         return Response(BlogDetailSerializer(post).data)
 
 
-@method_decorator(cache_page(600), name='dispatch')
+@method_decorator(cache_page(30), name='dispatch')
 class CategoryListView(PublicView):
     @extend_schema(tags=['Blog'], responses=CategorySerializer(many=True))
     def get(self, request):

@@ -2,54 +2,50 @@
     {% include "setting/setting-nav.html" %}
   <section class="setting-content">
     <header>
-      <h2>Profile</h2>
-      <p>This is how others will see you on the site.</p>
+      <h2>Hồ sơ</h2>
+      <p>Thông tin hiển thị của tài khoản quản trị.</p>
     </header>
     <div class="setting-separator" role="separator"></div>
     <form class="setting-form" method="post">
       {% csrf_token %}
       {% include "setting/setting-messages.html" %}
       <label
-        >Username<input
+        >Tên hiển thị<input
           name="username"
           value="{{ profile.name }}"
-          placeholder="Username"
+          placeholder="Tên hiển thị"
       /></label>
-      <p>
-        This is your public display name. You can only change this once every 30
-        days.
-      </p>
+      <p>Tên này hiện ở góc trang quản trị.</p>
       <label
-        >Bio<textarea
+        >Giới thiệu<textarea
           name="bio"
           rows="4"
-          placeholder="Tell us a little bit about yourself"
+          placeholder="Giới thiệu ngắn về bạn"
         >
 {{ profile.bio }}</textarea
         >
       </label>
-      <p>You can @mention other users and organizations to link to them.</p>
       <div class="setting-form__urls" data-profile-urls>
-        <span class="setting-form__label">URLs</span>
+        <span class="setting-form__label">Liên kết</span>
         <div class="setting-form__url-list" data-profile-url-list>
           {% for url in profile.urls %}
           <div class="setting-form__url-row">
             <input name="urls" type="url" value="{{ url }}" placeholder="https://example.com" />
-            <button type="button" class="setting-form__url-remove" data-remove-url aria-label="Xóa URL">×</button>
+            <button type="button" class="setting-form__url-remove" data-remove-url aria-label="Xóa liên kết">×</button>
           </div>
           {% empty %}
           <div class="setting-form__url-row">
             <input name="urls" type="url" placeholder="https://example.com" />
-            <button type="button" class="setting-form__url-remove" data-remove-url aria-label="Xóa URL">×</button>
+            <button type="button" class="setting-form__url-remove" data-remove-url aria-label="Xóa liên kết">×</button>
           </div>
           {% endfor %}
         </div>
       </div>
-      <p>Add links to your website, blog, or social media profiles.</p>
+      <p>Thêm liên kết tới trang web hoặc mạng xã hội của bạn.</p>
       <button type="button" class="setting-button setting-button--secondary" data-add-url>
-        Add URL
+        Thêm liên kết
       </button>
-      <button type="submit" class="setting-button">Update profile</button>
+      <button type="submit" class="setting-button">Lưu hồ sơ</button>
     </form>
   </section>
 </div>

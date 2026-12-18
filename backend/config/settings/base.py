@@ -101,6 +101,7 @@ MIDDLEWARE = [
     'accounts.middleware.AdminSessionMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    'core.middleware.OversizedNumberMiddleware',
 ]
 
 ROOT_URLCONF = 'config.urls'

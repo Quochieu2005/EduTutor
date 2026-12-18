@@ -12,7 +12,8 @@ from accounts.cloudinary_media import _content_matches_type
 from accounts.documents import Admin, Student, User
 from api.v1.accounts.services import ensure_student_profile, token_pair_for
 from api.v1.lessons.services import LessonWorkflowError, update_learning_request
-from core.documents import Payment
+from core.documents import Payment, Transaction
+from core.middleware import OversizedNumberMiddleware
 from core.validation import error_text, is_valid_phone
 from lessons.booking import booking_lock
 from lessons.documents import LearningRequest, Lesson
@@ -224,3 +225,69 @@ class SmallInputTests(MongoTestCase):
         client = logged_in(self.make_admin(role=Admin.ROLE_SUPER_ADMIN))
         page = client.get('/admin/dashboard/').content.decode()
         self.assertIn('cy="265.00"', page)
+
+
+class ManualPaymentTests(MongoTestCase):
+    def test_confirming_cash_after_the_learner_clicked_pay_keeps_one_successful_transaction(self):
+        user, student = make_learner()
+        payment = Payment(
+            payer_type='student', payer_id=int(student.id), tutor=make_tutor(), student=student,
+            payment_type='single', total_amount=100000, status='pending',
+        ).save()
+        click = learner_client(user).post(f'/api/v1/payments/me/{payment.id}/pay/', {'method': 'cash'}, format='json')
+        self.assertEqual(click.status_code, 201, click.data)
+
+        response = logged_in(self.make_admin(role=Admin.ROLE_SUPER_ADMIN)).post(
+            f'/admin/management/payments/{payment.id}/mark-paid/')
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(Payment.objects(id=payment.id).first().status, 'paid')
+        self.assertEqual([(t.method, t.status) for t in Transaction.objects(payment=payment)], [('cash', 'success')])
+
+
+class BadInputTests(MongoTestCase):
+    def test_a_number_mongo_cannot_hold_is_refused_instead_of_crashing(self):
+        # mongomock accepts any integer, so hand the middleware what pymongo raises.
+        middleware = OversizedNumberMiddleware(None)
+        self.assertEqual(middleware.process_exception(None, OverflowError()).status_code, 400)
+        self.assertIsNone(middleware.process_exception(None, ValueError()))
+
+    def test_opening_the_mark_read_address_is_not_a_crash(self):
+        user, _ = make_learner()
+        response = learner_client(user).get('/api/v1/notifications/me/1/read/')
+        self.assertEqual(response.status_code, 405)
+
+    def test_a_list_instead_of_an_object_is_refused(self):
+        user, _ = make_learner()
+        response = learner_client(user).patch(
+            '/api/v1/tutors/jobs/requests/mine/applications/1/', ['accepted'], format='json')
+        self.assertEqual(response.status_code, 400)
+
+    def test_a_complaint_cannot_point_at_someone_elses_lesson(self):
+        user, _ = make_learner()
+        _, other = make_learner('nguoikhac')
+        lesson = make_lesson(other, make_tutor())
+        values = {'target_type': 'lesson', 'target_id': int(lesson.id), 'target_label': 'x', 'content': 'x' * 20}
+        response = learner_client(user).post('/api/v1/feedback/complaints/me/', values, format='json')
+        self.assertEqual(response.status_code, 400, response.data)
+
+
+class DeleteOwnAccountTests(MongoTestCase):
+    def test_it_needs_the_password(self):
+        user, _ = make_learner()
+        response = learner_client(user).delete('/api/v1/accounts/me/', {'password': 'sai'}, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(User.objects.count(), 1)
+
+    def test_an_unused_account_and_its_profile_are_removed(self):
+        user, _ = make_learner()
+        response = learner_client(user).delete('/api/v1/accounts/me/', {'password': PASSWORD}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual((User.objects.count(), Student.objects.count()), (0, 0))
+
+    def test_lessons_keep_the_account(self):
+        user, student = make_learner()
+        make_lesson(student, make_tutor())
+        response = learner_client(user).delete('/api/v1/accounts/me/', {'password': PASSWORD}, format='json')
+        self.assertEqual(response.status_code, 409, response.data)
+        self.assertEqual((User.objects.count(), Lesson.objects.count()), (1, 1))

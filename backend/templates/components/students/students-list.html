@@ -3,14 +3,14 @@
   <div class="users-toolbar">
     <div class="users-toolbar__filters">
       <label class="users-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg><input type="search" placeholder="Tìm kiếm học viên..." aria-label="Tìm kiếm học viên" data-resource-search /></label>
-      <div class="users-toolbar__filter-options"><button class="users-filter-button" type="button" data-status-filter aria-expanded="false" aria-controls="status-filter-menu"><svg width="15" height="15" viewBox="0 0 15 15" fill="none" aria-hidden="true"><path d="M7.5.88a6.62 6.62 0 1 0 0 13.24A6.62 6.62 0 0 0 7.5.88Zm0 .95a5.67 5.67 0 1 1 0 11.34 5.67 5.67 0 0 1 0-11.34ZM7 4.5V7H4.5a.5.5 0 0 0 0 1H7v2.5a.5.5 0 0 0 1 0V8h2.5a.5.5 0 0 0 0-1H8V4.5a.5.5 0 0 0-1 0Z" fill="currentColor"></path></svg>Status</button></div>
+      <div class="users-toolbar__filter-options"><button class="users-filter-button" type="button" data-status-filter aria-expanded="false" aria-controls="status-filter-menu"><svg width="15" height="15" viewBox="0 0 15 15" fill="none" aria-hidden="true"><path d="M7.5.88a6.62 6.62 0 1 0 0 13.24A6.62 6.62 0 0 0 7.5.88Zm0 .95a5.67 5.67 0 1 1 0 11.34 5.67 5.67 0 0 1 0-11.34ZM7 4.5V7H4.5a.5.5 0 0 0 0 1H7v2.5a.5.5 0 0 0 1 0V8h2.5a.5.5 0 0 0 0-1H8V4.5a.5.5 0 0 0-1 0Z" fill="currentColor"></path></svg>Trạng thái</button></div>
       <div class="users-status-popover" id="status-filter-menu" hidden><div class="users-status-options">{% for status in page.statuses %}<label><input type="checkbox" value="{{ status|lower }}" /><span>{{ status }}</span><b data-status-count>0</b></label>{% endfor %}</div></div>
     </div>
-    <button class="users-filter-button users-view-button" type="button" data-resource-view>☷ View</button>
+    <button class="users-filter-button users-view-button" type="button" data-resource-view>☷ Cột hiển thị</button>
     <div class="users-view-popover" hidden><p>Ẩn/hiện cột</p>{% for column in page.columns %}<label data-column-toggle="{{ column.key }}"><span class="users-view-check">✓</span>{{ column.label }}</label>{% endfor %}</div>
   </div>
   <div class="users-table-wrap"><div class="users-table-scroll"><table class="users-table resource-table">
-    <thead><tr><th><input type="checkbox" aria-label="Chọn tất cả" data-resource-select-all /></th>{% for column in page.columns %}<th data-field="{{ column.key }}" data-resource-sort>{{ column.label }}</th>{% endfor %}<th>Actions</th></tr></thead>
+    <thead><tr><th><input type="checkbox" aria-label="Chọn tất cả" data-resource-select-all /></th>{% for column in page.columns %}<th data-field="{{ column.key }}" data-resource-sort>{{ column.label }}</th>{% endfor %}<th>Thao tác</th></tr></thead>
     <tbody data-resource-body>{% for row in page.rows %}
       <tr data-record-id="{{ row.id }}" data-record-slug="{{ row.slug }}" data-edit-url="{{ row.edit_url }}"{% if row.can_delete %} data-delete-url="{{ row.delete_url }}"{% endif %} data-form-values="{{ row.form_values|escape }}" data-status-toggle-url="{{ row.status_toggle_url }}" data-status-code="{{ row.status_code }}" data-avatar-url="{{ row.avatar_url }}" data-can-edit="true" data-can-delete="{{ row.can_delete|yesno:'true,false' }}">
         <td><input type="checkbox" aria-label="Chọn học viên" data-resource-select /></td>
@@ -19,6 +19,6 @@
       </tr>{% endfor %}
     </tbody>
   </table></div></div>
-  <footer class="users-pagination"><p data-resource-page-summary>Page 1 of 1</p><label>Rows per page <select aria-label="Rows per page" data-resource-page-size><option>5</option><option selected>10</option><option>20</option><option>50</option></select></label><nav aria-label="Phân trang"><button type="button" data-resource-prev aria-label="Trang trước">&lsaquo;</button><button class="is-active" type="button" data-resource-current>1</button><button type="button" data-resource-next aria-label="Trang sau">&rsaquo;</button></nav></footer>
+  <footer class="users-pagination"><p data-resource-page-summary>Trang 1 / 1</p><label>Số dòng mỗi trang <select aria-label="Số dòng mỗi trang" data-resource-page-size><option>5</option><option selected>10</option><option>20</option><option>50</option></select></label><nav aria-label="Phân trang"><button type="button" data-resource-prev aria-label="Trang trước">&lsaquo;</button><button class="is-active" type="button" data-resource-current>1</button><button type="button" data-resource-next aria-label="Trang sau">&rsaquo;</button></nav></footer>
   <div class="users-bulk-actions" role="toolbar" aria-label="Thao tác hàng loạt" data-resource-bulk hidden><button type="button" data-resource-clear aria-label="Bỏ chọn">&times;</button><i></i><span><b data-resource-selected-count>0</b> học viên đã chọn</span>{% if page.can_delete %}<i></i><button class="users-bulk-actions__delete" type="button" data-resource-delete-selected aria-label="Xóa học viên đã chọn">&#9003;</button>{% endif %}</div>
 </section>

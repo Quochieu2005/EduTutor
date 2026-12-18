@@ -88,6 +88,29 @@ export type LessonSession = {
   attendanceAvailable?: boolean;
 };
 
+export type Payment = {
+  id: number; code: string; billing_month: string | null; student: string; tutor: string;
+  lesson_count: number; total_amount: number; status: "pending" | "paid" | "failed" | "refunded"; paid_at: string | null;
+};
+export type PaymentTransaction = { id: number; method: "cash" | "bank_transfer" | "momo" | "zalopay" | "vnpay"; amount: number; status: string; payment_reference: string | null };
+export type PaymentDetail = Payment & {
+  items: Array<{ lesson_id: number; session_date: string; subject: string; amount: number }>;
+  transactions: PaymentTransaction[];
+};
+export type TutorEarnings = {
+  billing_month: string; class_count: number; student_count: number; completed_lesson_count: number; agreed_tuition: number;
+  commission_amount: number; payable_salary: number; paid_salary: number; pending_salary: number;
+};
+export type TutorPayout = {
+  payment_id: number; code: string; billing_month: string | null; student: string; lesson_count: number; agreed_tuition: number;
+  commission_amount: number; payout_amount: number; tuition_status: string; payout_status: "pending" | "paid"; paid_at: string | null;
+};
+export type Complaint = {
+  id: number; target_type: "lesson" | "tutor" | "student" | "payment" | "other"; target_label: string; content: string;
+  status: "new" | "processing" | "resolved" | "rejected"; response_message: string | null; created_at: string;
+};
+export type ComplaintPayload = Pick<Complaint, "target_type" | "target_label" | "content">;
+
 function page<T>(data: T[] | Page<T>): Page<T> {
   return Array.isArray(data) ? { count: data.length, next: null, previous: null, results: data } : data;
 }
@@ -204,22 +227,22 @@ async function cachedGet<T>(
 
 export const edututorApi = {
   // Nội dung công khai
-  async banners() { return cachedGet<Banner[]>("/v1/banners/", undefined, 5 * 60_000); },
+  async banners() { return cachedGet<Banner[]>("/v1/banners/", undefined, 30_000); },
   async blogs(params?: { page?: number; page_size?: number; category?: string; search?: string }) {
-    return page<BlogPost>(await cachedGet("/v1/blog/", params, 60_000));
+    return page<BlogPost>(await cachedGet("/v1/blog/", params, 30_000));
   },
-  async blog(slug: string) { return cachedGet<BlogPostDetail>(`/v1/blog/${encodeURIComponent(slug)}/`, undefined, 60_000); },
-  async blogCategories() { return cachedGet<BlogCategory[]>("/v1/blog/categories/", undefined, 5 * 60_000); },
+  async blog(slug: string) { return cachedGet<BlogPostDetail>(`/v1/blog/${encodeURIComponent(slug)}/`, undefined, 30_000); },
+  async blogCategories() { return cachedGet<BlogCategory[]>("/v1/blog/categories/", undefined, 30_000); },
   async sendContact(payload: { parent_name: string; email: string; phone: string; grade?: string; subject_id?: number | null; province_id?: number | null; ward_id?: number | null; teaching_mode?: "online" | "offline" | "both"; needs_description: string }) {
     return (await api.post<{ message: string }>("/v1/contacts/", payload)).data;
   },
 
   // Môn học và địa giới
   async subjects(params?: { page?: number; page_size?: number; category?: string; search?: string }) {
-    return page<Subject>(await cachedGet("/v1/subjects/", params, 5 * 60_000));
+    return page<Subject>(await cachedGet("/v1/subjects/", params, 30_000));
   },
-  async subjectCategories() { return cachedGet("/v1/subjects/categories/", undefined, 5 * 60_000); },
-  async subject(slug: string) { return cachedGet<Subject>(`/v1/subjects/${encodeURIComponent(slug)}/`, undefined, 5 * 60_000); },
+  async subjectCategories() { return cachedGet("/v1/subjects/categories/", undefined, 30_000); },
+  async subject(slug: string) { return cachedGet<Subject>(`/v1/subjects/${encodeURIComponent(slug)}/`, undefined, 30_000); },
   async subjectTutors(slug: string, params?: { page?: number; page_size?: number }) {
     return page<PublicTutor>(await cachedGet(`/v1/subjects/${encodeURIComponent(slug)}/tutors/`, params, 30_000));
   },
@@ -307,6 +330,8 @@ export const edututorApi = {
   async account() { return dedupedApiGet("/v1/accounts/me/"); },
   async accountProfile() { return dedupedApiGet("/v1/accounts/profile/"); },
   async updateAccountProfile(payload: FormData | Record<string, unknown>) { return (await api.patch("/v1/accounts/profile/", payload, payload instanceof FormData ? { headers: { "Content-Type": "multipart/form-data" } } : undefined)).data; },
+  // The dialog shows the refusal reason itself, so no second generic toast.
+  async deleteAccount(password: string) { return (await api.delete<{ message: string }>("/v1/accounts/me/", { data: { password }, _edututorSilentToast: true } as EduTutorRequestConfig)).data; },
   async changeAccountPassword(payload: { current_password: string; new_password: string; confirm_password: string }) { return (await api.post("/v1/accounts/password/change/", payload)).data; },
   async tutorAccount() { return dedupedApiGet("/v1/tutors/auth/me/"); },
   async tutorProfile() { return dedupedApiGet("/v1/tutors/auth/profile/"); },
@@ -314,23 +339,24 @@ export const edututorApi = {
   async changeTutorPassword(payload: { current_password: string; new_password: string; confirm_password: string }) { return (await api.post("/v1/tutors/auth/change-password/", payload)).data; },
 
   // Thông báo
-  async notifications() { return page<ActorNotification>(await dedupedApiGet("/v1/notifications/me/")); },
+  async notifications(pageNumber = 1) { return page<ActorNotification>(await dedupedApiGet("/v1/notifications/me/", { params: { page: pageNumber } })); },
   async readNotification(id: number) { return (await api.post(`/v1/notifications/me/${id}/read/`)).data; },
   async readAllNotifications() { return (await api.post("/v1/notifications/me/read-all/")).data; },
-  async tutorNotifications() { return page<ActorNotification>(await dedupedApiGet("/v1/notifications/tutor/me/")); },
+  async tutorNotifications(pageNumber = 1) { return page<ActorNotification>(await dedupedApiGet("/v1/notifications/tutor/me/", { params: { page: pageNumber } })); },
   async readTutorNotification(id: number) { return (await api.post(`/v1/notifications/tutor/me/${id}/read/`)).data; },
   async readAllTutorNotifications() { return (await api.post("/v1/notifications/tutor/me/read-all/")).data; },
 
   // Học phí, lương gia sư và hóa đơn
-  async payments() { return page(await dedupedApiGet("/v1/payments/me/")); },
-  async payment(id: number) { return dedupedApiGet(`/v1/payments/me/${id}/`); },
-  async beginPayment(id: number, payload: Record<string, unknown>) { return (await api.post(`/v1/payments/me/${id}/pay/`, payload)).data; },
-  async tutorEarnings() { return dedupedApiGet("/v1/payments/tutor/earnings/"); },
-  async tutorPayouts() { return page(await dedupedApiGet("/v1/payments/tutor/payouts/")); },
+  async payments() { return dedupedApiGet<Payment[]>("/v1/payments/me/"); },
+  async payment(id: number) { return dedupedApiGet<PaymentDetail>(`/v1/payments/me/${id}/`); },
+  async beginPayment(id: number, payload: { method: PaymentTransaction["method"] }) { return (await api.post<PaymentTransaction>(`/v1/payments/me/${id}/pay/`, payload)).data; },
+  async tutorEarnings(month?: string) { return dedupedApiGet<TutorEarnings>("/v1/payments/tutor/earnings/", { params: month ? { month } : {} }); },
+  async tutorPayouts() { return dedupedApiGet<TutorPayout[]>("/v1/payments/tutor/payouts/"); },
   async invoices() { return page(await dedupedApiGet("/v1/invoices/me/")); },
   async invoice(invoiceNo: string) { return dedupedApiGet(`/v1/invoices/me/${encodeURIComponent(invoiceNo)}/`); },
 
   // Đánh giá và khiếu nại
+  async myReviews() { return dedupedApiGet<TutorReview[]>("/v1/feedback/reviews/"); },
   async createReview(payload: { lesson_id: number; rating: number; comment?: string }) {
     return (await api.post<TutorReview>("/v1/feedback/reviews/", payload)).data;
   },
@@ -349,8 +375,8 @@ export const edututorApi = {
   async answerTutorQuestion(id: number, payload: { answer: string }) {
     return (await api.patch<TutorQuestion>(`/v1/feedback/questions/tutor/me/${id}/answer/`, payload)).data;
   },
-  async complaints() { return page(await dedupedApiGet("/v1/feedback/complaints/me/")); },
-  async createComplaint(payload: Record<string, unknown>) { return (await api.post("/v1/feedback/complaints/me/", payload)).data; },
-  async tutorComplaints() { return page(await dedupedApiGet("/v1/feedback/complaints/tutor/me/")); },
-  async createTutorComplaint(payload: Record<string, unknown>) { return (await api.post("/v1/feedback/complaints/tutor/me/", payload)).data; },
+  async complaints() { return dedupedApiGet<Complaint[]>("/v1/feedback/complaints/me/"); },
+  async createComplaint(payload: ComplaintPayload) { return (await api.post<Complaint>("/v1/feedback/complaints/me/", payload)).data; },
+  async tutorComplaints() { return dedupedApiGet<Complaint[]>("/v1/feedback/complaints/tutor/me/"); },
+  async createTutorComplaint(payload: ComplaintPayload) { return (await api.post<Complaint>("/v1/feedback/complaints/tutor/me/", payload)).data; },
 };

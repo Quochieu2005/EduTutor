@@ -86,58 +86,6 @@ export function LessonCard({
   );
 }
 
-export function ScheduleCalendar({ lessons }: { lessons: LessonRequest[] }) {
-  const accepted = lessons.filter((l) => l.status === "accepted");
-
-  if (accepted.length === 0) {
-    return (
-      <Card>
-        <p className="text-gray-500 text-center py-8">Chưa có buổi học nào được lên lịch.</p>
-      </Card>
-    );
-  }
-
-  const grouped = accepted.reduce<Record<string, LessonRequest[]>>((acc, l) => {
-    (acc[l.preferredDate] ??= []).push(l);
-    return acc;
-  }, {});
-
-  const sortedDates = Object.keys(grouped).sort();
-
-  return (
-    <div className="space-y-4">
-      {sortedDates.map((date) => (
-        <Card key={date}>
-          <h3 className="font-bold text-gray-900 mb-3">
-            {new Date(date).toLocaleDateString("vi-VN", {
-              weekday: "long",
-              day: "numeric",
-              month: "long",
-              year: "numeric",
-            })}
-          </h3>
-          <div className="space-y-2">
-            {grouped[date].map((l) => (
-              <div
-                key={l.id}
-                className="flex items-center gap-3 p-3 bg-blue-50 rounded-lg"
-              >
-                <span className="font-mono text-sm font-semibold text-blue-700 w-14">
-                  {l.preferredTime}
-                </span>
-                <div>
-                  <p className="font-medium text-gray-900">{l.subject}</p>
-                  <p className="text-sm text-gray-500">{l.tutorName}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </Card>
-      ))}
-    </div>
-  );
-}
-
 export function ActualScheduleCalendar({ sessions }: { sessions: LessonSession[] }) {
   const [selectedCourse, setSelectedCourse] = useState("");
   if (!sessions.length) return <Card><p className="py-8 text-center text-gray-500">Chưa có buổi học nào được xác nhận.</p></Card>;

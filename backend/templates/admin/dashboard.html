@@ -5,13 +5,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>EduTutor Admin</title>
-    <link rel="stylesheet" href="{% static 'admin_ui/css/dashboard.css' %}?v=22">
+    <link rel="stylesheet" href="{% static 'admin_ui/css/dashboard.css' %}?v=23">
 </head>
 <body>
     <div class="admin-shell">
         {% include "layouts/sidebar.html" %}
         <div class="admin-main">
-            {% include "layouts/header.html" %}
+            {% include "layouts/header-alternate.html" %}
 
             <main id="admin-dashboard"{% if request.GET.finance_period %} data-dashboard-default-tab="finance"{% endif %}>
                 {% include "dashboard/dashboard-heading.html" %}
@@ -25,7 +25,7 @@
     {% include "dashboard/dashboard-notification.html" %}
 
     <script src="{% static 'admin_ui/js/collapsible.js' %}?v=2"></script>
-    <script src="{% static 'admin_ui/js/dashboard.js' %}?v=16"></script>
+    <script src="{% static 'admin_ui/js/dashboard.js' %}?v=17"></script>
     <script src="{% static 'admin_ui/js/dashboard-notification.js' %}?v=7"></script>
 </body>
 </html>
